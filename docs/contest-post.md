@@ -9,7 +9,7 @@
 3. **体验地址**（三选一，见帖子第三节）：TRAE 一键部署的公开链接，或者直接上传 HTML 文件。
 4. **演示视频**：需要上传到视频网站后贴链接。仓库里的 `docs/demo.webm` 是脚本自动录制的静音视频（79 秒，带字幕），只能当保底；条件允许的话，建议自己录一遍并配上解说。
 5. **发帖设置**：类别选「TRAE 大学生创造力大赛专区」，标签选「社会公益2」，标题用「报名赛道 + 作品名称」。
-6. **Gitee 的 raw 链接**：推送后 `dist/index.html` 的 raw 链接返回 451（Gitee 的内容审核），需要你登录 Gitee 在仓库页面看审核提示并处理。整库 ZIP 下载和 `release/zijian-1.0.0-html.zip` 不受影响。
+6. **Gitee 的 raw 链接**：推送后 `dist/index.html` 的 raw 链接返回 451（Gitee 的内容审核），需要你登录 Gitee 在仓库页面看审核提示并处理。目前匿名可用的下载方式有两种：整库 ZIP 下载，以及 `release/zijian-1.0.0-html.zip` 的 raw 链接（https://gitee.com/bytexg/trae-ai-entries/raw/master/release/zijian-1.0.0-html.zip ，已验证能下载）。
 
 ## 关于创作工具：发帖前你需要先做一个决定
 
@@ -137,6 +137,7 @@
 
 - TRAE 一键部署：【粘贴公开链接】
 - 可直接打开的交互式 HTML 文件：【上传 `dist/index.html`，或上传 `release/zijian-1.0.0-html.zip`】
+  也可以直接贴下载链接：https://gitee.com/bytexg/trae-ai-entries/raw/master/release/zijian-1.0.0-html.zip （解压后双击 `zijian.html`）
 
 ## 四、演示视频
 
