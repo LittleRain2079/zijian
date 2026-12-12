@@ -3,7 +3,7 @@
 > 一个离线、无障碍的「易读工作台」：把任何一段文字变成注好音、分好词、能逐句朗读的版式。
 > 给读得慢一点的人——阅读困难的孩子、刚识字的孩子、识字不多的长辈。
 
-**整个应用是一个 HTML 文件。** 下载 [`dist/index.html`](dist/index.html)，双击就能用：不联网，不登录，不用填任何密钥，文字和记录都只留在本机。
+**整个应用是一个 HTML 文件。** 下载 [`dist/index.html`](dist/index.html)（或打好包的 [`release/zijian-1.0.0-html.zip`](release/zijian-1.0.0-html.zip)），双击就能用：不联网，不登录，不用填任何密钥，文字和记录都只留在本机。
 
 [![字间的主界面](docs/screenshots/01-home.png)](docs/screenshots/01-home.png)
 
@@ -43,7 +43,7 @@
 
 ## 快速开始
 
-**只是想用**：下载 [`dist/index.html`](dist/index.html)，用 Chrome、Edge、Firefox 或 Safari 打开。
+**只是想用**：下载 [`dist/index.html`](dist/index.html) 或 [`release/zijian-1.0.0-html.zip`](release/zijian-1.0.0-html.zip)，用 Chrome、Edge、Firefox 或 Safari 打开。
 
 **想改代码**：
 
