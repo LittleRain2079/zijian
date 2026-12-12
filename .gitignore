@@ -1,0 +1,13 @@
+node_modules/
+# 构建产物只有一个文件，直接放进仓库，方便下载使用
+dist/*
+!dist/index.html
+coverage/
+test-results/
+e2e/out/
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+scripts/.cache/

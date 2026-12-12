@@ -1,0 +1,36 @@
+{
+  "name": "zijian",
+  "private": true,
+  "version": "1.0.0",
+  "description": "字间 ZiJian — 离线无障碍易读工作台：注音、词块、专注行、朗读跟读、生字本与可打印练习",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node scripts/embed-notices.mjs",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "e2e": "node e2e/run.mjs",
+    "shots": "node e2e/shots.mjs",
+    "demo": "node e2e/demo.mjs",
+    "gen:chars": "node scripts/gen-chars.mjs",
+    "gen:dict": "node scripts/gen-dict.mjs"
+  },
+  "dependencies": {
+    "pinyin-pro": "^3.29.5",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "hanzi": "^4.1.2",
+    "playwright": "^1.66.0",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.2",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2"
+  }
+}
