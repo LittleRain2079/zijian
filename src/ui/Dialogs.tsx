@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { SAMPLES, type Sample } from '../data/samples'
 
 // 两个对话框：选文 / 粘贴文字，以及使用说明。
@@ -23,13 +23,45 @@ export async function readTextFile(file: File): Promise<string> {
   return new TextDecoder().decode(buffer)
 }
 
+/** 自己的文字最多两万字：空白（空格、换行、制表符）不算字，emoji、生僻字算一个字。 */
+export const TEXT_LIMIT = 20000
+
+const BLANK = /\s/
+
+/** 数一段文字有多少个字，和 TEXT_LIMIT 用同一把尺子，两处口径一致。 */
+export function charCount(text: string): number {
+  let n = 0
+  for (const ch of text) if (!BLANK.test(ch)) n++
+  return n
+}
+
+/** 超长时按字截断（不计空白）：整字截断，不会把 emoji 这类代理对切成半个。 */
+export function clampText(text: string, limit = TEXT_LIMIT): { text: string; truncated: boolean } {
+  let n = 0
+  let at = 0
+  for (const ch of text) {
+    if (!BLANK.test(ch)) {
+      if (n === limit) return { text: text.slice(0, at), truncated: true }
+      n++
+    }
+    at += ch.length
+  }
+  return { text, truncated: false }
+}
+
 export function ImportDialog({ currentTitle, onPick, onCustom, onClose }: ImportProps) {
   const [title, setTitle] = useState('')
   const [text, setText] = useState('')
-  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
+  const noticeRef = useRef<HTMLParagraphElement>(null)
   const ready = text.trim().length > 0
-  const length = useMemo(() => [...text.replace(/\s/g, '')].length, [text])
+  const length = useMemo(() => charCount(text), [text])
+
+  // 提示出现在对话框下部，窗口矮时会被滚动区挡住：出现时滚进视野，别让它白写。
+  useEffect(() => {
+    if (notice) noticeRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [notice])
 
   const submit = () => {
     if (ready) onCustom(title, text)
@@ -65,10 +97,10 @@ export function ImportDialog({ currentTitle, onPick, onCustom, onClose }: Import
             style={{ marginTop: 8 }}
             placeholder="把课文、故事、通知粘贴到这里……&#10;文字只保存在这台设备上，不会上传。"
             value={text}
-            maxLength={20000}
             onChange={(e) => {
-              setText(e.target.value)
-              setError('')
+              const next = clampText(e.target.value)
+              setText(next.text)
+              setNotice(next.truncated ? '超过两万字，只保留了前两万字。' : '')
             }}
           />
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }} className="small muted">
@@ -86,16 +118,22 @@ export function ImportDialog({ currentTitle, onPick, onCustom, onClose }: Import
                 e.target.value = ''
                 if (!file) return
                 if (file.size > 400_000) {
-                  setError('文件有点大，请只粘贴需要的部分（最多两万字）。')
+                  setNotice('文件有点大，请只粘贴需要的部分（最多两万字）。')
                   return
                 }
                 const content = await readTextFile(file)
-                setText(content.slice(0, 20000))
+                const next = clampText(content)
+                setText(next.text)
+                setNotice(next.truncated ? '文件超过两万字，只保留了前两万字。' : '')
                 if (!title) setTitle(file.name.replace(/\.txt$/i, '').slice(0, 40))
               }}
             />
           </div>
-          {error && <p className="small" style={{ color: 'var(--bad)', marginTop: 6 }}>{error}</p>}
+          {notice && (
+            <p ref={noticeRef} className="small" style={{ color: 'var(--bad)', marginTop: 6 }}>
+              {notice}
+            </p>
+          )}
         </div>
         <div className="dialog-foot">
           <span className="muted small">古诗为公版原文，白话短文为本项目原创。</span>
