@@ -36,6 +36,10 @@ export interface ReaderProps {
   onPlayFrom: (i: number) => void
   onOverride: (i: number, py: string) => void
   onToggleBook: (i: number) => void
+  /** 这一篇里改过读音的地方有多少处 */
+  fixCount: number
+  /** 打开读音纠错词表 */
+  onCorrections: () => void
   onClose: () => void
 }
 
@@ -171,7 +175,11 @@ export const Reader = forwardRef<ReaderHandle, ReaderProps>(function Reader(prop
       const dx = Math.abs(r.left + r.width / 2 - centerX)
       if (!best || gap < best.gap - 4 || (Math.abs(gap - best.gap) < 4 && dx < best.dx)) best = { el, gap, dx }
     }
-    if (best) props.onMoveFocus(Number(best.el.dataset.i))
+    if (best) {
+      props.onMoveFocus(Number(best.el.dataset.i))
+      // 专注行走出视野时，页面跟着滚到刚好能看见它；已经在视野里就不动
+      best.el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' })
+    }
   }
 
   useImperativeHandle(ref, () => ({ moveLine, scrollToCell }))
@@ -264,6 +272,8 @@ export const Reader = forwardRef<ReaderHandle, ReaderProps>(function Reader(prop
             relayout={tick}
             onOverride={props.onOverride}
             onToggleBook={props.onToggleBook}
+            fixCount={props.fixCount}
+            onCorrections={props.onCorrections}
             onSpeak={props.onSpeak}
             onPlay={props.onPlayFrom}
             onClose={props.onClose}

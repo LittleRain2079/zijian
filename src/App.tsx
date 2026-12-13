@@ -1,17 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { SAMPLES, type Sample } from './data/samples'
 import { analyze } from './engine/analyze'
-import { FLUENCY_SECONDS, attemptOf, type Attempt } from './engine/fluency'
+import {
+  correctionOf,
+  correctionsFromMap,
+  isCorrections,
+  locateCorrections,
+  mergeCorrections,
+  withoutCorrection,
+  type Correction,
+} from './engine/corrections'
+import { FLUENCY_SECONDS, attemptsCsv, attemptOf, type Attempt, type ReadingSetup } from './engine/fluency'
 import { makeQuestions } from './engine/exercise'
 import { hashString } from './engine/random'
-import { buildDoc, chunksOfSentence, hanCount, type Range } from './engine/text'
+import { applyOverrides, buildBase, chunksOfSentence, hanCount, type Range } from './engine/text'
 import { SpeechReader, defaultSynth, type ChunkPos, type SpeechStatus } from './platform/speech'
+import { isString } from './platform/storage'
+import { saveTextFile } from './platform/share'
 import {
+  DEFAULT_PRINT,
   DEFAULT_SETTINGS,
   isAttempts,
   isDocInfo,
   isOverrides,
   isPracticeLog,
+  isPrintSettings,
   isSettings,
   isWordbook,
   sanitizeSettings,
@@ -22,6 +35,7 @@ import {
   type WordEntry,
 } from './state'
 import { HelpDialog, ImportDialog } from './ui/Dialogs'
+import { CorrectionsDialog } from './ui/CorrectionsDialog'
 import { Icon } from './ui/icons'
 import { PrintView, type PrintMode } from './ui/PrintView'
 import { PracticePanel } from './ui/PracticePanel'
@@ -41,11 +55,15 @@ interface FluencyState {
   endCell: number | null
   markErrors: boolean
   errors: number[]
+  /** 开始读的时候正文是怎么显示的 */
+  setup: ReadingSetup
+  /** 开始读的时候填的读者 */
+  reader: string
 }
 
 type View = 'read' | 'side' | 'panel'
 type PanelTab = 'practice' | 'wordbook' | 'fluency'
-type Dialog = 'import' | 'help' | null
+type Dialog = 'import' | 'help' | 'corrections' | null
 
 const PANELS: { id: PanelTab; label: string }[] = [
   { id: 'practice', label: '练一练' },
@@ -63,13 +81,23 @@ export default function App() {
   const [docInfo, setDocInfo] = usePersistentState<DocInfo>('doc', DEFAULT_DOC, isDocInfo)
   const [wordbook, setWordbook] = usePersistentState<WordEntry[]>('wordbook', [], isWordbook)
   const [attempts, setAttempts] = usePersistentState<Attempt[]>('attempts', [], isAttempts)
-  const [allOverrides, setAllOverrides] = usePersistentState<OverrideMap>('overrides', {}, isOverrides)
+  // 改过的读音：按「哪个句子里的第几个字」记，所以能分享，文字别处改了也不丢
+  const [corrections, setCorrections] = usePersistentState<Correction[]>('corrections', [], isCorrections)
+  // 1.1 之前改过的读音按位置存在这里；打开对应的文字时迁进 corrections
+  const [oldOverrides, setOldOverrides] = usePersistentState<OverrideMap>('overrides', {}, isOverrides)
   const [practiceLog, setPracticeLog] = usePersistentState<Record<string, PracticeRecord>>('practice', {}, isPracticeLog)
   const [seenIntro, setSeenIntro] = usePersistentState<boolean>('intro', false, (x): x is boolean => typeof x === 'boolean')
+  const [printSettings, setPrintSettings] = usePersistentState('print', DEFAULT_PRINT, isPrintSettings)
+  const [readerName, setReaderName] = usePersistentState<string>('reader', '', isString)
 
+  const base = useMemo(() => buildBase(docInfo.text), [docInfo.text])
   const textKey = String(hashString(docInfo.text))
-  const overrides = allOverrides[textKey] ?? NO_OVERRIDES
-  const doc = useMemo(() => buildDoc(docInfo.text, overrides), [docInfo.text, overrides])
+  const overrides = useMemo(() => {
+    // 还没迁移的旧记录照旧生效，并且优先于词表里的同一条
+    return { ...locateCorrections(base, corrections), ...(oldOverrides[textKey] ?? NO_OVERRIDES) }
+  }, [base, corrections, oldOverrides, textKey])
+  const doc = useMemo(() => applyOverrides(base, overrides), [base, overrides])
+  const fixCount = Object.keys(overrides).length
   const analysis = useMemo(() => analyze(doc), [doc])
   const [seed, setSeed] = useState(0)
   const questions = useMemo(() => makeQuestions(doc, { seed: seed || undefined }), [doc, seed])
@@ -93,6 +121,19 @@ export default function App() {
   const docRef = useRef(doc)
   docRef.current = doc
   const [reader, setReader] = useState<SpeechReader | null>(null)
+
+  // 旧版本把改过的读音按「这篇文字的第几个字」存：换成按句子记的纠正，这篇文字里的纠正才不会在改动文字后丢失
+  useEffect(() => {
+    if (!oldOverrides[textKey]) return
+    setCorrections((list) => mergeCorrections(list, correctionsFromMap(base, oldOverrides[textKey])).list)
+    setOldOverrides((prev) => {
+      const next = { ...prev }
+      delete next[textKey]
+      return next
+    })
+    // 只在换了一篇文字的时候迁移；迁移一次就够了
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [textKey])
 
   useEffect(() => {
     document.title = `${docInfo.title} · 字间 ZiJian`
@@ -158,7 +199,10 @@ export default function App() {
     const errors = fluency.errors.filter((i) => i >= fluency.startCell && i <= end && doc.cells[i].han).length
     // 时间到的时刻可能比 60 秒多出零点几秒，按整 60 秒算
     const seconds = Math.min((Date.now() - fluency.startAt) / 1000, FLUENCY_SECONDS)
-    const attempt = attemptOf(han, errors, seconds, docInfo.title)
+    const attempt = attemptOf(han, errors, seconds, docInfo.title, Date.now(), {
+      setup: fluency.setup,
+      reader: fluency.reader.trim(),
+    })
     setFluency(null)
     setAttempts((list) => [...list, attempt].slice(-MAX_ATTEMPTS))
     setLastAttempt(attempt)
@@ -170,10 +214,23 @@ export default function App() {
   const startFluency = () => {
     reader?.pause()
     const startCell = selected ?? 0
-    setFluency({ startCell, startAt: Date.now(), endCell: null, markErrors: false, errors: [] })
+    setFluency({
+      startCell,
+      startAt: Date.now(),
+      endCell: null,
+      markErrors: false,
+      errors: [],
+      setup: { pinyin: settings.pinyin, chunk: settings.chunk, focus: settings.focus },
+      reader: readerName,
+    })
     setNow(Date.now())
     setView('read')
     notify('开始朗读。读到哪儿，就点一下那个字。')
+  }
+
+  const exportAttempts = () => {
+    saveTextFile('字间-读速记录.csv', attemptsCsv(attempts), 'text/csv;charset=utf-8')
+    notify(`已经导出 ${attempts.length} 条记录`)
   }
 
   useEffect(() => {
@@ -208,8 +265,25 @@ export default function App() {
   }
 
   const setReading = (i: number, py: string) => {
-    setAllOverrides((prev) => ({ ...prev, [textKey]: { ...(prev[textKey] ?? {}), [i]: py } }))
+    const rule = correctionOf(doc, i, py)
+    if (rule) setCorrections((list) => mergeCorrections(list, [rule]).list)
     notify(`「${doc.cells[i].ch}」的读音已改为 ${py}`)
+  }
+
+  const removeCorrection = (c: Correction) => {
+    setCorrections((list) => withoutCorrection(list, c))
+    notify(`已经撤销「${c.ch}」的纠正，回到自动注音`)
+  }
+
+  const importCorrections = (list: Correction[]) => {
+    const result = mergeCorrections(corrections, list)
+    setCorrections(result.list)
+    return { added: result.added, updated: result.updated }
+  }
+
+  const openCorrections = () => {
+    setSelected(null)
+    setDialog('corrections')
   }
 
   const toggleBook = (i: number) => {
@@ -223,7 +297,7 @@ export default function App() {
         notify('生字本最多放 60 个字，先删掉几个吧')
         return
       }
-      setWordbook((list) => [...list, { ch: cell.ch, py: overrides[i] ?? cell.py, word: word?.text ?? cell.ch, wordPy: word?.py ?? '', title: docInfo.title, at: Date.now() }])
+      setWordbook((list) => [...list, { ch: cell.ch, py: cell.py, word: word?.text ?? cell.ch, wordPy: word?.py ?? '', title: docInfo.title, at: Date.now() }])
       notify(`「${cell.ch}」已加入生字本`)
     }
   }
@@ -372,6 +446,8 @@ export default function App() {
             analysis={analysis}
             docTitle={docInfo.title}
             docHint={docInfo.hint}
+            fixCount={fixCount}
+            onCorrections={openCorrections}
             onPick={(s) => openDoc(docFromSample(s), `已打开《${s.title}》`)}
             onImport={() => setDialog('import')}
             onLocate={(cell) => {
@@ -437,6 +513,8 @@ export default function App() {
                 }}
                 onOverride={setReading}
                 onToggleBook={toggleBook}
+                fixCount={fixCount}
+                onCorrections={openCorrections}
                 onClose={() => setSelected(null)}
               />
             </div>
@@ -481,8 +559,11 @@ export default function App() {
                 attempts={attempts}
                 last={lastAttempt}
                 title={docInfo.title}
+                reader={readerName}
+                onReader={setReaderName}
                 onStart={startFluency}
                 onStop={stopFluency}
+                onExport={exportAttempts}
               />
             )}
           </aside>
@@ -497,6 +578,17 @@ export default function App() {
           />
         )}
         {dialog === 'help' && <HelpDialog onClose={() => setDialog(null)} />}
+        {dialog === 'corrections' && (
+          <CorrectionsDialog
+            doc={doc}
+            base={base}
+            title={docInfo.title}
+            corrections={corrections}
+            onRemove={removeCorrection}
+            onImport={importCorrections}
+            onClose={() => setDialog(null)}
+          />
+        )}
         {toast && (
           <div className="toast" role="status">
             {toast}
@@ -512,6 +604,8 @@ export default function App() {
           byline={docInfo.byline}
           questions={questions}
           wordbook={wordbook}
+          settings={printSettings}
+          onSettings={setPrintSettings}
           onClose={closePrint}
         />
       )}

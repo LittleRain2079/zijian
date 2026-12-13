@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { SAMPLES, type Sample } from '../data/samples'
+import { APP_VERSION } from '../version'
 
 // 两个对话框：选文 / 粘贴文字，以及使用说明。
 
@@ -188,6 +189,9 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
 
           <h3>需要知道的</h3>
           <p>注音由算法生成，多音字和轻声偶尔会错，发现不对时点一下那个字就能改。难度等级只是根据生字和句长做的粗略估计。</p>
+          <p>
+            改过的读音可以带走：左侧「这篇文字」里的「读音纠正」能把它们导出成一张词表，别人导入后，同一句话里的这个字也会念成这个读音。
+          </p>
 
           <h3>隐私</h3>
           <p>所有文字、生字本和记录都只保存在这台设备的浏览器里，不会上传到任何地方。朗读使用设备自带的语音。</p>
@@ -196,6 +200,10 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           <p className="small">
             React、pinyin-pro，以及字表（HanziJS）和词频词典（结巴分词）的数据，都是 MIT 许可。完整的版权与许可声明附在这个 HTML
             文件的末尾，也见仓库中的 THIRD_PARTY_NOTICES.md。
+          </p>
+
+          <p className="small muted">
+            字间 ZiJian {APP_VERSION} · 源代码和更新记录：https://gitee.com/bytexg/trae-ai-entries
           </p>
         </div>
       </div>

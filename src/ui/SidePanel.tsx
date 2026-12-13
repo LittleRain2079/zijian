@@ -8,12 +8,15 @@ interface Props {
   analysis: Analysis
   docTitle: string
   docHint?: string
+  /** 这一篇里改过读音的地方有多少处 */
+  fixCount: number
+  onCorrections: () => void
   onPick: (s: Sample) => void
   onImport: () => void
   onLocate: (cell: number) => void
 }
 
-export function SidePanel({ analysis, docTitle, docHint, onPick, onImport, onLocate }: Props) {
+export function SidePanel({ analysis, docTitle, docHint, fixCount, onCorrections, onPick, onImport, onLocate }: Props) {
   const current = SAMPLES.find((s) => s.title === docTitle)
   return (
     <aside className="side" aria-label="文本信息和文本库">
@@ -54,6 +57,14 @@ export function SidePanel({ analysis, docTitle, docHint, onPick, onImport, onLoc
             <span>句数</span>
           </div>
         </div>
+        <button className="fix-link" onClick={onCorrections} aria-label={`读音纠错词表，这一篇改了 ${fixCount} 处`}>
+          <span>
+            读音纠正
+            <small>改过的读音可以导出、分享</small>
+          </span>
+          <b>{fixCount} 处</b>
+          <Icon name="chevron" className="icon fix-chevron" />
+        </button>
         <p className="small muted" style={{ marginTop: 10 }}>
           「生字」指不在《通用规范汉字表》一级字表（3500 个常用字）里的字，在正文中带点状下划线。
         </p>

@@ -14,19 +14,24 @@ interface Props {
   relayout: number
   onOverride: (i: number, py: string) => void
   onToggleBook: (i: number) => void
+  /** 这一篇里改过读音的地方有多少处；为 0 时不显示去词表的入口 */
+  fixCount: number
+  onCorrections: () => void
   onSpeak: (text: string) => void
   onPlay: (i: number) => void
   onClose: () => void
 }
 
-export function CharPopover({ index, doc, overrides, inBook, canSpeak, relayout, onOverride, onToggleBook, onSpeak, onPlay, onClose }: Props) {
+export function CharPopover({ index, doc, overrides, inBook, canSpeak, relayout, onOverride, onToggleBook, fixCount, onCorrections, onSpeak, onPlay, onClose }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
   const cell = doc.cells[index]
   const word = cell.word >= 0 ? doc.words[cell.word] : null
   const py = overrides[index] ?? cell.py
   const readings = [...new Set([py, ...readingsOf(cell.ch)])]
+  const hasFooter = fixCount > 0
 
+  // 气泡下方多出「去词表」一行时高度变了，要重新量位置
   useLayoutEffect(() => {
     const pop = ref.current
     const paper = pop?.parentElement
@@ -40,7 +45,7 @@ export function CharPopover({ index, doc, overrides, inBook, canSpeak, relayout,
     if (top < 0) top = r.bottom - p.top + 12
     left = Math.max(8, Math.min(left, p.width - pr.width - 8))
     setPos({ left, top })
-  }, [index, relayout])
+  }, [index, relayout, hasFooter])
 
   return (
     <div
@@ -90,6 +95,14 @@ export function CharPopover({ index, doc, overrides, inBook, canSpeak, relayout,
           {inBook ? '已在生字本' : '加入生字本'}
         </button>
       </div>
+
+      {hasFooter && (
+        <div className="char-pop-foot">
+          <button className="btn btn-ghost" onClick={onCorrections}>
+            这一篇已纠正 {fixCount} 处 · 看词表
+          </button>
+        </div>
+      )}
     </div>
   )
 }

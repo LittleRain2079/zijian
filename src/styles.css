@@ -163,6 +163,8 @@ button:focus-visible,
   min-height: 0;
   padding: 20px 24px 48px;
   scroll-behavior: smooth;
+  /* 把某个字滚进视野时，上下各留一点余地，不贴着边 */
+  scroll-padding: 16px 0;
 }
 
 /* ---------- 按钮 ---------- */
@@ -741,6 +743,164 @@ input[type='range'] {
   grid-column: 1 / -1;
 }
 
+/* 改过读音之后，气泡下面多一行去词表的入口 */
+.char-pop-foot {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+  text-align: center;
+}
+
+.char-pop-foot .btn {
+  height: 26px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ---------- 读音纠错词表 ---------- */
+
+/* 左侧「这篇文字」里的入口 */
+.fix-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  text-align: left;
+  color: var(--ink-2);
+}
+
+.fix-link:hover {
+  background: #faf8f3;
+  border-color: var(--line-strong);
+}
+
+.fix-link > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.fix-link small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.fix-link b {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.fix-link .fix-chevron {
+  color: var(--muted);
+  transform: rotate(-90deg);
+}
+
+.fix-body p {
+  margin: 8px 0;
+}
+
+.fix-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fix-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: #faf8f3;
+}
+
+.fix-char {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  width: 44px;
+  flex: none;
+}
+
+.fix-char b {
+  font-size: 24px;
+  line-height: 1.15;
+  color: var(--accent);
+}
+
+.fix-char small {
+  font-size: 12px;
+  color: var(--py);
+}
+
+.fix-ctx {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.fix-ctx mark {
+  padding: 0 1px;
+  border-radius: 3px;
+  background: var(--mark);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.fix-ctx small {
+  display: block;
+  color: var(--muted);
+}
+
+.fix-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* 粘贴进来的词表：等宽字体才看得出制表符分开的四栏 */
+.fix-input {
+  min-height: 112px;
+  font-family: ui-monospace, Consolas, 'Courier New', monospace;
+  font-size: 12.5px;
+}
+
+.fix-import-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 8px;
+}
+
+.fix-warn {
+  color: var(--bad);
+}
+
+.fix-import-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.fix-body .fix-notice {
+  margin: 12px 0 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--teal-soft);
+  color: var(--ink-2);
+}
+
 /* ---------- 面板 ---------- */
 
 .card {
@@ -1257,6 +1417,96 @@ input[type='range'] {
   background: var(--teal);
 }
 
+/* 谁在读：记进接下来那条读速记录 */
+.reader-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.reader-row > span {
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.reader-row .field {
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.attempt-title {
+  margin: 14px 0 6px;
+  font-weight: 500;
+}
+
+.attempt-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.attempt {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: #faf8f3;
+  color: var(--ink-2);
+}
+
+.attempt > div:first-child {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.attempt b {
+  font-variant-numeric: tabular-nums;
+}
+
+.attempt small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.attempt > div:first-child small {
+  margin-left: auto;
+}
+
+.attempt-who {
+  overflow-wrap: anywhere;
+}
+
+.attempt-reader {
+  margin-right: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.attempt > small {
+  display: block;
+}
+
+.compare {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.compare summary {
+  cursor: pointer;
+}
+
+.compare p {
+  margin: 8px 0 0;
+}
+
 /* ---------- 对话框 ---------- */
 
 .overlay {
@@ -1439,8 +1689,240 @@ textarea.field {
 
 /* ---------- 打印 ---------- */
 
+/* 打印视图平时不显示。打开后，屏幕上是一张按 A4 实际大小摆着的纸，顶上一条设置栏；
+   真正打印或存成 PDF 时只剩纸上的内容。纸上的样式两边共用这一套。 */
 .print-root {
+  --print-fs: 16pt;
+  --print-lh: 2.5;
+  --print-q: 12pt;
+  --print-qlh: 2;
+  --tian: 12mm;
   display: none;
+}
+
+.print-root.open {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: block;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #d8d4ca;
+}
+
+.print-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.print-bar-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.print-bar-item > span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.print-bar-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.print-page {
+  width: 210mm;
+  min-height: 297mm;
+  margin: 24px auto 48px;
+  padding: 16mm 15mm;
+  background: #fff;
+  color: #000;
+  font-size: 12pt;
+  box-shadow: 0 12px 40px rgba(29, 35, 43, 0.24);
+  /* 窗口比纸窄（手机）时整张缩小，保证能看全 */
+  zoom: var(--preview-zoom, 1);
+}
+
+.print-title {
+  font-size: max(16pt, var(--print-fs));
+  font-weight: 700;
+  margin: 0 0 2mm;
+}
+
+.print-sub {
+  font-size: 9pt;
+  color: #555;
+  margin: 0 0 6mm;
+}
+
+.print-sheet .para {
+  font-size: var(--print-fs);
+  line-height: var(--print-lh);
+  margin: 0 0 3mm;
+}
+
+/* 注音不占宽度（width: 0），宽度跟着格子走；长一点的注音向两边均匀地溢出一点 */
+.print-sheet .py {
+  display: flex;
+  justify-content: center;
+  width: 0;
+  min-width: 100%;
+  /* 注音的高度和字号都按正文的 em 算：标准档（16 磅）时是 7 磅、4.2 毫米 */
+  font-size: 0.4375em;
+  line-height: 1.3;
+  height: 0.745em;
+  color: #000;
+  white-space: nowrap;
+}
+
+.print-sheet .cell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.print-sheet .cell.han {
+  width: 1.1em;
+}
+
+/* 换行只在换行单元之间发生。万一一个单元比一行还长（很长的英文、数字），允许在它内部折行，不撑破纸面 */
+.print-sheet .cls {
+  display: inline-block;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.print-hint {
+  font-size: 9pt;
+  color: #555;
+  margin-top: 8mm;
+}
+
+/* A4 去掉页边距后宽 180mm：每块一行六格，格子越大，一行放的块数越少 */
+.trace-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--tian) * 6.84), 1fr));
+  gap: 6mm;
+}
+
+.trace-block {
+  break-inside: avoid;
+}
+
+/* 描红纸上的字都跟着格子大小走：格子 12mm 时注音约 11 磅、组词 9 磅 */
+.trace-py {
+  font-size: calc(var(--tian) * 0.323);
+  margin-left: calc(var(--tian) / 6);
+}
+
+.trace-word {
+  color: #666;
+  font-size: calc(var(--tian) * 0.265);
+  margin-left: calc(var(--tian) / 3);
+}
+
+.trace-row {
+  display: flex;
+  gap: calc(var(--tian) / 6);
+}
+
+.tian {
+  position: relative;
+  width: var(--tian);
+  height: var(--tian);
+  border: 0.4mm solid #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: calc(var(--tian) * 0.92);
+  font-family: 'Kaiti SC', STKaiti, KaiTi, '楷体', serif;
+}
+
+.tian::before,
+.tian::after {
+  content: '';
+  position: absolute;
+  background: #bbb;
+}
+
+.tian::before {
+  left: 50%;
+  top: 0.5mm;
+  bottom: 0.5mm;
+  width: 0;
+  border-left: 0.2mm dashed #999;
+}
+
+.tian::after {
+  top: 50%;
+  left: 0.5mm;
+  right: 0.5mm;
+  height: 0;
+  border-top: 0.2mm dashed #999;
+}
+
+.tian.g1 {
+  color: #000;
+}
+
+/* 第 2 到 4 格是描红：浅灰的字，让孩子在上面写 */
+.tian.g2,
+.tian.g3,
+.tian.g4 {
+  color: #cfcfcf;
+}
+
+.sheet-h {
+  margin: 6mm 0 4mm;
+  font-size: var(--print-q);
+}
+
+.sheet-h.first {
+  margin-top: 0;
+}
+
+.sheet-h.answers {
+  margin-top: 8mm;
+  margin-bottom: 2mm;
+  break-before: page;
+}
+
+.sheet-q {
+  break-inside: avoid;
+  margin-bottom: 5mm;
+  font-size: var(--print-q);
+  line-height: var(--print-qlh);
+}
+
+.sheet-q .blank {
+  display: inline-block;
+  width: 1.4em;
+  text-align: center;
+  border-bottom: 0.3mm solid #000;
+}
+
+.sheet-line {
+  margin-left: 2em;
+}
+
+.sheet-note {
+  color: #444;
+}
+
+.sheet-answers {
+  margin: 0;
+  font-size: calc(var(--print-q) - 1pt);
+  line-height: var(--print-qlh);
 }
 
 @media print {
@@ -1453,128 +1935,22 @@ textarea.field {
   }
   .app,
   .overlay,
-  .toast {
+  .toast,
+  .print-bar {
     display: none !important;
   }
-  .print-root {
-    display: block;
-    color: #000;
-    font-size: 12pt;
+  .print-root.open {
+    position: static;
+    overflow: visible;
+    background: none;
   }
-  .print-title {
-    font-size: 16pt;
-    font-weight: 700;
-    margin: 0 0 2mm;
-  }
-  .print-sub {
-    font-size: 9pt;
-    color: #555;
-    margin: 0 0 6mm;
-  }
-  .print-sheet .para {
-    font-size: 16pt;
-    line-height: 2.5;
-    margin: 0 0 3mm;
-  }
-  .print-sheet .py {
-    display: flex;
-    justify-content: center;
-    width: 0;
-    min-width: 100%;
-    font-size: 7pt;
-    line-height: 1.3;
-    height: 4.2mm;
-    color: #000;
-    white-space: nowrap;
-  }
-  .print-sheet .cell {
-    display: inline-flex;
-    flex-direction: column;
-    align-items: center;
-  }
-  .print-sheet .cell.han {
-    width: 1.1em;
-  }
-  .print-sheet .cls {
-    display: inline-block;
-    white-space: nowrap;
-  }
-  .print-hint {
-    font-size: 9pt;
-    color: #555;
-    margin-top: 8mm;
-  }
-  .trace-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 6mm;
-  }
-  .trace-block {
-    break-inside: avoid;
-  }
-  .trace-py {
-    font-size: 11pt;
-    margin-left: 2mm;
-  }
-  .trace-row {
-    display: flex;
-    gap: 2mm;
-  }
-  /* A4 去掉页边距后宽 180mm：两列、每行六格，12mm 的格子刚好放得下 */
-  .tian {
-    position: relative;
-    width: 12mm;
-    height: 12mm;
-    border: 0.4mm solid #000;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 11mm;
-    font-family: 'Kaiti SC', STKaiti, KaiTi, '楷体', serif;
-  }
-  .tian::before,
-  .tian::after {
-    content: '';
-    position: absolute;
-    background: #bbb;
-  }
-  .tian::before {
-    left: 50%;
-    top: 0.5mm;
-    bottom: 0.5mm;
-    width: 0;
-    border-left: 0.2mm dashed #999;
-  }
-  .tian::after {
-    top: 50%;
-    left: 0.5mm;
-    right: 0.5mm;
-    height: 0;
-    border-top: 0.2mm dashed #999;
-  }
-  .tian.g1 {
-    color: #000;
-  }
-  /* 第 2 到 4 格是描红：浅灰的字，让孩子在上面写 */
-  .tian.g2,
-  .tian.g3,
-  .tian.g4 {
-    color: #cfcfcf;
-  }
-  .sheet-q {
-    break-inside: avoid;
-    margin-bottom: 5mm;
-    font-size: 12pt;
-    line-height: 2;
-  }
-  .sheet-q .opts {
-    letter-spacing: 0.6em;
-  }
-  .sheet-q .blank {
-    display: inline-block;
-    width: 1.4em;
-    text-align: center;
-    border-bottom: 0.3mm solid #000;
+  .print-page {
+    width: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+    zoom: 1;
   }
 }
 

@@ -1,16 +1,21 @@
-// 端到端检查：用本机的 Edge（找不到时用 Chromium）打开构建出来的单个 HTML，把主要流程走一遍并截图。
+// 端到端检查：打开构建出来的单个 HTML，把主要流程走一遍并截图。
+// 默认用本机的 Edge（找不到时用 Chromium）；ZIJIAN_BROWSER=firefox 或 webkit 可以换内核（见 lib.mjs）。
 // 用法：npm run build && npm run e2e      截图和 PDF 输出到 e2e/out/
 // 环境变量 ZIJIAN_URL 可以指定别的地址（默认打开 dist/index.html，也就是用户拿到手的样子）。
+// 调试某一步时，ZIJIAN_STOP=<步骤名> 可以在跑完这一步之后停下，前面的步骤照常跑。
 
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { devices } from 'playwright'
 import { fakeSpeech, launch } from './lib.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const out = path.join(root, 'e2e', 'out')
+const pkgVersion = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version
 const dist = path.join(root, 'dist', 'index.html')
 const target = process.env.ZIJIAN_URL ?? pathToFileURL(dist).href
+const stopAfter = process.env.ZIJIAN_STOP ?? ''
 
 if (!process.env.ZIJIAN_URL && !existsSync(dist)) {
   console.log('找不到 dist/index.html，先运行 npm run build。')
@@ -26,7 +31,9 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? '  ✓' : '  ✗'} ${name}${detail ? `    (${detail})` : ''}`)
 }
 
+let stopped = false
 async function step(name, fn) {
+  if (stopped) return
   console.log(`\n■ ${name}`)
   try {
     await fn()
@@ -35,6 +42,7 @@ async function step(name, fn) {
     const lines = String(error.message).split('\n').filter((l) => l.trim() && !/^-\s+\d+:/.test(l))
     console.log(`  ✗ 这一步没走完：${lines.slice(0, 14).join('\n      ')}`)
   }
+  if (stopAfter && name.includes(stopAfter)) stopped = true
 }
 
 async function until(fn, label, timeout = 6000) {
@@ -111,6 +119,18 @@ function* orders(n, k, prefix = []) {
   }
 }
 
+/** 《春晓》的正文，和文本库里的一字不差 */
+const CHUNXIAO = '春眠不觉晓，处处闻啼鸟。\n夜来风雨声，花落知多少。'
+/** 和应用里同一个 FNV-1a 哈希：旧版本拿它当存储的键 */
+const fnv = (s) => {
+  let h = 0x811c9dc5
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i)
+    h = Math.imul(h, 0x01000193)
+  }
+  return h >>> 0
+}
+
 // ---------- 浏览器 ----------
 
 function watch(page, label, problems) {
@@ -120,7 +140,7 @@ function watch(page, label, problems) {
   page.on('pageerror', (e) => problems.push(`[${label}] 页面异常：${e.message}`))
 }
 
-const { browser, name: browserName } = await launch()
+const { browser, name: browserName, engine } = await launch()
 console.log(`浏览器：${browserName}`)
 console.log(`打开：${target}`)
 
@@ -299,6 +319,25 @@ const requests = []
     await until(async () => Math.abs((await barTop()) - top) < 5, '专注行上移')
     check('↑ 移回上一行', true)
     await shot(page, '06-专注行')
+    // 一直往下走（比一屏能放下的行数多）：专注行必须一直在视野里，页面要跟着滚
+    let lost = ''
+    let prev = { top: await barTop(), scrollTop: 0 }
+    let followed = 0
+    for (let n = 0; n < 14 && !lost; n++) {
+      await page.keyboard.press('ArrowDown')
+      await page.waitForTimeout(120)
+      const r = await page.locator('.focus-bar').evaluate((bar) => {
+        const b = bar.getBoundingClientRect()
+        const s = document.querySelector('.scroll')
+        const v = s.getBoundingClientRect()
+        return { top: b.top, bottom: b.bottom, viewTop: v.top, viewBottom: v.bottom, scrollTop: s.scrollTop }
+      })
+      if (r.top < r.viewTop - 1 || r.bottom > r.viewBottom + 1) lost = JSON.stringify(r)
+      if (r.scrollTop > prev.scrollTop + 1) followed++
+      if (Math.abs(r.top - prev.top) < 1) break // 已经是最后一行
+      prev = r
+    }
+    check('按 ↓ 走到一屏以下时，页面跟着滚，专注行始终看得见', !lost && followed > 0, lost || `跟着滚了 ${followed} 次`)
     await page.getByRole('button', { name: '专注行' }).click()
     check('关掉专注行后遮罩消失', (await page.locator('.focus-veil').count()) === 0)
   })
@@ -321,6 +360,100 @@ const requests = []
     await page.reload()
     await page.waitForSelector('.paper .cell')
     check('刷新后改过的读音还在', (await cellPy(page, jue)) === 'jiào')
+  })
+
+  await step('读音纠错词表', async () => {
+    // 接着上一步：《春晓》里的「觉」已经改成 jiào
+    const jue = await hanCell(page, 3)
+    const link = page.locator('.side .fix-link')
+    check('左侧「这篇文字」里写着这一篇纠正了几处', ((await link.textContent()) ?? '').includes('1 处'))
+    await link.click()
+    const dlg = page.getByRole('dialog', { name: '读音纠错词表' })
+    await dlg.waitFor()
+    const body = async () => (await dlg.innerText()).replace(/\s+/g, ' ')
+    const listed = await body()
+    check('词表里列出这一篇的纠正：字、读音、所在的句子、自动注音', listed.includes('这一篇《春晓》里的纠正 · 1 处') && listed.includes('自动注音是 jué') && listed.includes('春眠不觉晓'), listed.slice(0, 90))
+    await shot(page, '08b-读音纠错词表')
+    const [download] = await Promise.all([page.waitForEvent('download'), dlg.getByRole('button', { name: '存成文件' }).click()])
+    const file = await download.path()
+    const exported = readFileSync(file, 'utf8')
+    check(
+      '词表能存成文件，内容原样',
+      download.suggestedFilename() === '字间-读音纠错词表.txt' && exported.startsWith('\uFEFF# 字间 ZiJian') && exported.includes('觉\tjiào\t春眠不觉晓，处处闻啼鸟。\t4'),
+      `${download.suggestedFilename()}，${exported.length} 个字符`,
+    )
+    // 粘贴：制表符变成了空格，还夹着一行乱写的
+    await dlg.getByLabel('粘贴词表').fill('觉 jiào 春眠不觉晓，处处闻啼鸟。 4\n觉 jiào 睡不着觉。 4\n这一行是乱写的')
+    check('粘贴后先说明认出几条、几条用得上、几行看不懂', (await body()).includes('认出 2 条，有 1 行看不懂，已经跳过。其中 1 条用在《春晓》里。'))
+    await dlg.getByRole('button', { name: '合并进来' }).click()
+    check('合并后说明新增和改动了多少', (await body()).includes('已经合并 2 条：新增 1 条，改了 0 条。其中 1 条用在《春晓》里。'))
+    await dlg.getByRole('button', { name: '撤销「觉」读 jiào' }).click()
+    check('撤销后这一篇不再有纠正', (await body()).includes('里的纠正 · 0 处'))
+    await dlg.getByRole('button', { name: '完成' }).click()
+    check('撤销后回到自动注音，左侧的计数跟着变', (await cellPy(page, jue)) === 'jué' && ((await link.textContent()) ?? '').includes('0 处'))
+    // 刚合并进来的另一条属于别的句子：那句话出现在自己的文字里时也用得上
+    await page.getByRole('button', { name: '换一篇' }).click()
+    const imp = page.getByRole('dialog', { name: '换一篇文字' })
+    await imp.locator('input.field').fill('睡觉')
+    await imp.locator('textarea.field').fill('他睡不着觉。')
+    await imp.getByRole('button', { name: '用这篇文字' }).click()
+    check('同一句话出现在别的文字里，也用上了这个读音', (await cellPy(page, await hanCell(page, 4))) === 'jiào')
+
+    // 换一台设备（全新的浏览器数据）：把刚才存下来的文件导进去
+    const other = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'zh-CN', reducedMotion: 'reduce' })
+    await other.addInitScript(fakeSpeech())
+    const p2 = await other.newPage()
+    watch(p2, '另一台设备', problems)
+    await p2.goto(target)
+    await p2.waitForSelector('.paper .cell')
+    await p2.locator('.side .lib-item', { hasText: '春晓' }).click()
+    const jue2 = await hanCell(p2, 3)
+    check('另一台设备上，导入之前还是自动注音', (await cellPy(p2, jue2)) === 'jué')
+    await p2.locator('.side .fix-link').click()
+    const dlg2 = p2.getByRole('dialog', { name: '读音纠错词表' })
+    await dlg2.locator('input[type=file]').setInputFiles(file)
+    await until(async () => ((await dlg2.innerText()) ?? '').includes('认出 1 条'), '读入词表文件')
+    check('能从文件导入，导入前先说明用得上几条', ((await dlg2.innerText()).replace(/\s+/g, ' ')).includes('认出 1 条。其中 1 条用在《春晓》里。'))
+    await dlg2.getByRole('button', { name: '合并进来' }).click()
+    await dlg2.getByRole('button', { name: '完成' }).click()
+    check('导入后读音跟着改', (await cellPy(p2, jue2)) === 'jiào')
+    await p2.reload()
+    await p2.waitForSelector('.paper .cell')
+    check('导入的词表刷新后还在', (await cellPy(p2, jue2)) === 'jiào')
+    await other.close()
+
+    // 1.1 之前的数据：纠正按位置存。升级之后不能丢
+    const legacy = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'zh-CN', reducedMotion: 'reduce' })
+    await legacy.addInitScript(fakeSpeech())
+    const p3 = await legacy.newPage()
+    watch(p3, '旧数据', problems)
+    await p3.goto(target)
+    const key = String(fnv(CHUNXIAO))
+    await p3.evaluate(
+      ({ text, key }) => {
+        localStorage.setItem('zijian.v1.doc', JSON.stringify({ title: '春晓', byline: '唐 · 孟浩然 · 一年级', text, hint: '' }))
+        localStorage.setItem('zijian.v1.overrides', JSON.stringify({ [key]: { 3: 'jiào' } }))
+      },
+      { text: CHUNXIAO, key },
+    )
+    await p3.reload()
+    await p3.waitForSelector('.paper .cell')
+    check('旧版本按位置存的纠正，升级后照样生效', (await cellPy(p3, await hanCell(p3, 3))) === 'jiào')
+    // 迁移在页面画出来之后才做：等它写进存储再读
+    const readMigration = () =>
+      p3.evaluate(
+        (key) => ({
+          rules: JSON.parse(localStorage.getItem('zijian.v1.corrections') ?? '[]'),
+          old: JSON.parse(localStorage.getItem('zijian.v1.overrides') ?? '{}'),
+        }),
+        key,
+      )
+    const migrated = await until(async () => {
+      const m = await readMigration()
+      return m.rules.length ? m : false
+    }, '迁移旧记录').catch(() => readMigration())
+    check('并且迁移成按句子记的词表', migrated.rules.length === 1 && migrated.rules[0].py === 'jiào' && migrated.old[key] === undefined, JSON.stringify(migrated))
+    await legacy.close()
   })
 
   await step('练一练', async () => {
@@ -386,11 +519,47 @@ const requests = []
     const panel = ((await page.locator('.right').textContent()) ?? '').replace(/\s+/g, ' ')
     check('结束计时后算出结果', panel.includes('上次在《小蜗牛的信》读了 30 个字，读错 1 个') && panel.includes('正确率 97%'), panel.match(/上次.*?个/)?.[0] ?? panel.slice(0, 60))
     check('只有一条记录', (await page.locator('.right .bar').count()) === 1)
+    // 只读过一次时没有「从 … 到最近一次 …」可写
+    check('只读过一次时，小结只写这一次的读速', panel.includes('已经练了 1 次：') && !panel.includes('到最近一次'), panel.match(/已经练了[^。]*。/)?.[0] ?? '')
     await page.reload()
     await page.waitForSelector('.paper .cell')
     await rightTab(page, '读速')
     check('刷新后读速记录还在', (await page.locator('.right .bar').count()) === 1)
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('zijian.v1.attempts')))
+    let list = await saved()
+    check('记下了当时正文的显示方式', JSON.stringify(list[0].setup) === '{"pinyin":"all","chunk":true,"focus":false}' && list[0].reader === undefined)
+    check('记录列表里写明显示方式', ((await page.locator('.right .attempt').first().textContent()) ?? '').includes('注音全部 · 词块开 · 专注行关'))
+    // 填上是谁在读，关掉词块，再读一次
+    await page.locator('.reader-row input').fill('小明')
+    await page.getByRole('button', { name: '词块' }).click()
+    await page.getByRole('button', { name: '开始计时' }).click()
+    await page.waitForSelector('.fluency-banner')
+    await page.locator(`.paper [data-i="${await hanCell(page, 39)}"]`).click({ timeout: 5000 })
+    await page.locator('.fluency-banner').getByRole('button', { name: '结束' }).click({ timeout: 5000 })
+    list = await saved()
+    check('第二条记下了读者和新的显示方式', list.length === 2 && list[1].reader === '小明' && list[1].setup.chunk === false && list[1].han === 40, JSON.stringify(list[1]))
+    const row = ((await page.locator('.right .attempt').first().innerText()) ?? '').replace(/\s+/g, ' ')
+    check('最近的记录排在最前面，带着读者和显示方式', row.includes('小明') && row.includes('词块关') && row.includes('《小蜗牛的信》'), row)
+    const summary = ((await page.locator('.right .bars + p').textContent()) ?? '').replace(/\s+/g, ' ')
+    check(
+      '读过两次以上，小结写从第一次到最近一次的变化',
+      /^已经练了 2 次，从 \d+ 字\/分到最近一次 \d+ 字\/分，最好是 \d+ 字\/分。$/.test(summary),
+      summary,
+    )
+    await page.getByRole('button', { name: '词块' }).click()
     await shot(page, '12-读速结果')
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '导出记录' }).click()])
+    // 文件开头有一个 BOM（让 Excel 认出 UTF-8），比较前先去掉
+    const lines = readFileSync(await download.path(), 'utf8').replace(/^\uFEFF/, '').split('\r\n')
+    check(
+      '读速记录能导出成表格软件打开的 CSV，每行带着读者和显示方式',
+      download.suggestedFilename() === '字间-读速记录.csv' &&
+        lines[0] === '日期时间,读者,文字,读了多少字,读错几个,用时（秒）,字/分,正确率,注音,词块,专注行' &&
+        lines[1].endsWith(',97%,注音全部,开,关') &&
+        lines[2].includes(',小明,小蜗牛的信,40,0,') &&
+        lines[2].endsWith(',100%,注音全部,关,关'),
+      lines.slice(1, 3).join(' | '),
+    )
   })
 
   await step('读自己的文字', async () => {
@@ -423,6 +592,8 @@ const requests = []
     const text = (await page.locator('.dialog .prose').textContent()) ?? ''
     check('写明不是诊断工具', text.includes('不是诊断工具'))
     check('写了隐私说明', text.includes('不会上传'))
+    // 版本号是构建时从 package.json 写进去的：打开的如果不是当前这一版，这里会先发现
+    check('写明版本号，和 package.json 里的一致', text.includes(`字间 ZiJian ${pkgVersion}`), pkgVersion)
     await shot(page, '14-使用说明')
     await page.keyboard.press('Escape')
     check('Esc 关闭对话框', (await page.locator('.overlay').count()) === 0)
@@ -430,24 +601,50 @@ const requests = []
 
   await step('打印', async () => {
     const open = async (item) => {
-      const before = await prints(page)
       await page.getByRole('button', { name: '打印', exact: true }).click()
       await page.getByRole('menuitem', { name: item }).click()
-      await page.waitForSelector('.print-root', { state: 'attached' })
+      await page.locator('.print-root.open').waitFor()
+    }
+    const sendToPrint = async () => {
+      const before = await prints(page)
+      await page.getByRole('button', { name: '打印或存成 PDF' }).click()
       await until(async () => (await prints(page)) > before, '调用打印')
     }
+    const style = (sel, prop) => page.locator(sel).first().evaluate((n, p) => parseFloat(getComputedStyle(n)[p]), prop)
+    /** 纸上有没有东西伸到右边的页边距之外（打印时会裁掉） */
+    const fits = () =>
+      page.evaluate(() => {
+        const paper = document.querySelector('.print-page')
+        const right = paper.getBoundingClientRect().right - parseFloat(getComputedStyle(paper).paddingRight)
+        const wide = [...document.querySelectorAll('.print-page .cls, .print-page .trace-row, .print-page .sheet-q')].filter((el) => el.getBoundingClientRect().right > right + 0.5)
+        return wide.length === 0 && paper.scrollWidth <= paper.clientWidth
+      })
+    const columns = () => page.locator('.trace-grid').evaluate((n) => getComputedStyle(n).gridTemplateColumns.split(' ').length)
+    /**
+     * 走一遍“打印对话框关掉”之后的收尾。Chromium 顺便导出一份 PDF（导出会触发浏览器的 afterprint，
+     * 应用借机关掉打印视图）；别的内核导出不了 PDF，就手动派发同一个事件。
+     */
+    const closeAfterPrint = async (name) => {
+      if (engine === 'chromium') await page.pdf({ path: path.join(out, `print-${name}.pdf`), format: 'A4', printBackground: true })
+      else await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
+      await page.emulateMedia({ media: null })
+      await until(async () => (await page.locator('.print-root').count()) === 0, '打印完自动关闭打印视图')
+    }
     const finish = async (name, verify) => {
+      await sendToPrint()
       await page.emulateMedia({ media: 'print' })
       await page.waitForTimeout(100)
       await shot(page, `print-${name}`)
       if (verify) await verify()
-      // 导出 PDF 会触发浏览器的 afterprint，应用会借机关掉打印视图
-      await page.pdf({ path: path.join(out, `print-${name}.pdf`), format: 'A4', printBackground: true })
-      await page.emulateMedia({ media: null })
-      await until(async () => (await page.locator('.print-root').count()) === 0, '打印完自动关闭打印视图')
+      await closeAfterPrint(name)
       check('打印或导出之后自动回到阅读界面', await page.locator('.app').isVisible())
     }
     await open('注音阅读纸')
+    check(
+      '点「打印」后先看到预览：一张 A4 宽的纸和一条设置栏，还没有调用打印',
+      Math.abs((await style('.print-page', 'width')) - 793.7) < 0.5 && (await page.locator('.print-bar').isVisible()) && (await prints(page)) === 0,
+    )
+    check('标准档就是 1.0 的样子：正文 16 磅、行距 2.5 倍', Math.abs((await style('.print-sheet .para', 'fontSize')) - 21.33) < 0.1 && Math.abs((await style('.print-sheet .para', 'lineHeight')) - 53.33) < 0.2)
     await finish('阅读纸', async () => {
       check('注音阅读纸：屏幕上只剩注音纸，正文完整', (await page.locator('.print-root .print-sheet').isVisible()) && (await page.locator('.app').isHidden()) && (await page.locator('.print-root .print-sheet .cell > span:last-child').allTextContents()).join('').replace(/\s/g, '') === '小白兔白又白，两只耳朵竖起来。')
     })
@@ -456,9 +653,40 @@ const requests = []
       check('练习纸：题目和参考答案', (await page.locator('.print-root .sheet-q').count()) >= 2 && ((await page.locator('.print-root').innerText()) ?? '').includes('参考答案'))
     })
     await open('描红纸（生字本）')
+    check('描红纸：标准档的格子 12 毫米见方，一页排两列', (await columns()) === 2 && Math.abs((await style('.tian', 'width')) - 45.35) < 0.3)
+    await page.getByRole('group', { name: '格子' }).getByRole('button', { name: '大' }).click()
+    check('格子调「大」：16 毫米，一列，不出界', (await columns()) === 1 && Math.abs((await style('.tian', 'width')) - 60.47) < 0.3 && (await fits()))
+    await page.getByRole('group', { name: '格子' }).getByRole('button', { name: '小' }).click()
+    check('格子调「小」：10 毫米，两列，不出界', (await columns()) === 2 && Math.abs((await style('.tian', 'width')) - 37.8) < 0.3 && (await fits()))
+    await shot(page, 'print-描红纸-预览')
     await finish('描红纸', async () => {
       check('描红纸：生字本里的字有田字格', (await page.locator('.print-root .trace-block').count()) === 1 && (await page.locator('.print-root .tian').count()) === 6)
     })
+
+    // 调到最大一档：用最长的一篇内置文字检查，任何一行都不能伸出纸面
+    await openTitle(page, '小蜗牛的信')
+    await open('注音阅读纸')
+    await page.getByRole('group', { name: '字号' }).getByRole('button', { name: '特大' }).click()
+    await page.getByRole('group', { name: '行距' }).getByRole('button', { name: '宽松' }).click()
+    check(
+      '字号「特大」、行距「宽松」：正文 24 磅、行距 3 倍，整篇不出界',
+      Math.abs((await style('.print-sheet .para', 'fontSize')) - 32) < 0.1 && Math.abs((await style('.print-sheet .para', 'lineHeight')) - 96) < 0.3 && (await fits()),
+    )
+    await shot(page, 'print-阅读纸-特大')
+    await sendToPrint()
+    await page.emulateMedia({ media: 'print' })
+    await closeAfterPrint('阅读纸-特大')
+    await open('练习纸（含答案）')
+    check('练习纸跟着字号走：题目 18 磅，不出界', Math.abs((await style('.sheet-q', 'fontSize')) - 24) < 0.1 && (await fits()))
+    const printed = await prints(page)
+    await page.getByRole('button', { name: '返回' }).click()
+    check('「返回」不打印，直接回到阅读界面', (await prints(page)) === printed && (await page.locator('.app').isVisible()) && (await page.locator('.print-root').count()) === 0)
+    await page.reload()
+    await page.waitForSelector('.paper .cell')
+    await open('注音阅读纸')
+    check('打印设置会记住', (await page.getByRole('group', { name: '字号' }).getByRole('button', { name: '特大' }).getAttribute('aria-pressed')) === 'true')
+    await page.keyboard.press('Escape')
+    check('Esc 关闭打印预览', (await page.locator('.print-root').count()) === 0)
   })
 
   await step('离线与稳定', async () => {
@@ -490,66 +718,99 @@ await step('读速计时：60 秒到了自动结束', async () => {
   await page.locator(`.paper [data-i="${end}"]`).click()
   await page.clock.fastForward(31_000)
   await until(async () => (await page.locator('.fluency-banner').count()) === 0, '自动结束')
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('zijian.v1.attempts')))
+  // 界面先更新，记录随后才写进本机存储：等它写完再读
+  const saved = await until(async () => {
+    const list = await page.evaluate(() => JSON.parse(localStorage.getItem('zijian.v1.attempts')))
+    return list.length === 1 ? list : false
+  }, '记录写进本机存储')
   check('60 秒后自己停下', saved.length === 1 && saved[0].han === 60 && saved[0].seconds <= 60, `${saved[0].han} 字 / ${saved[0].seconds.toFixed(1)} 秒 / ${saved[0].cpm} 字每分`)
   check('时间到的提示', ((await page.locator('.right').textContent()) ?? '').includes('上次在《小蜗牛的信》读了 60 个字'))
   await ctx.close()
 })
 
 // ============================================================
-// 手机宽度
+// 手机。安卓用 Chromium 内核，iPhone 用 WebKit 内核（和 Safari 是同一个内核）。
+// 它们只是换了视口、触摸方式和屏幕像素比的桌面浏览器，不能代替真机测试。
 // ============================================================
 
-await step('手机宽度（390 × 844）', async () => {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'zh-CN', reducedMotion: 'reduce' })
-  await ctx.addInitScript(fakeSpeech())
-  const page = await ctx.newPage()
-  watch(page, '手机', problems)
-  const overflow = () =>
-    page.evaluate(() => ({
-      doc: document.documentElement.scrollWidth - window.innerWidth,
-      // 纸里有没有哪个字被挤到屏幕外面
-      cells: [...document.querySelectorAll('.paper .cell')].filter((c) => {
-        const r = c.getBoundingClientRect()
-        return r.left < 0 || r.right > window.innerWidth + 1
-      }).length,
-    }))
-  await page.goto(target)
-  await page.waitForSelector('.paper .cell')
-  const tabs = page.locator('.mobile-tabs button')
-  check('顶部有 5 个切换入口', (await tabs.count()) === 5, (await tabs.allTextContents()).join(' '))
-  const o1 = await overflow()
-  check('阅读页没有横向滚动', o1.doc <= 0 && o1.cells === 0, `多出 ${o1.doc}px，${o1.cells} 个字出界`)
-  const banner = await page.locator('.banner').evaluate((n) => {
-    const r = n.getBoundingClientRect()
-    return { h: r.height, sh: n.scrollHeight, bottom: r.bottom, scrollTop: document.querySelector('.scroll').getBoundingClientRect().top }
+const PHONES = [
+  {
+    name: '手机宽度（390 × 844）',
+    tag: '手机',
+    files: '2',
+    // Firefox 不支持 isMobile，只换视口
+    options: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: engine !== 'gecko', hasTouch: true },
+  },
+  ...(engine === 'chromium' ? [{ name: '安卓手机模拟（Pixel 7）', tag: '安卓', files: '4', options: { ...devices['Pixel 7'] } }] : []),
+  ...(engine === 'webkit' ? [{ name: 'iPhone 模拟（WebKit 内核，iPhone 13）', tag: 'iPhone', files: '5', options: { ...devices['iPhone 13'] } }] : []),
+]
+
+for (const phone of PHONES) {
+  await step(phone.name, async () => {
+    const ctx = await browser.newContext({ ...phone.options, locale: 'zh-CN', reducedMotion: 'reduce' })
+    await ctx.addInitScript(fakeSpeech())
+    const page = await ctx.newPage()
+    watch(page, phone.tag, problems)
+    const width = phone.options.viewport.width
+    const shotPhone = (n) => shot(page, `${phone.files}${n}`)
+    const overflow = () =>
+      page.evaluate(() => ({
+        doc: document.documentElement.scrollWidth - window.innerWidth,
+        // 纸里有没有哪个字被挤到屏幕外面
+        cells: [...document.querySelectorAll('.paper .cell')].filter((c) => {
+          const r = c.getBoundingClientRect()
+          return r.left < 0 || r.right > window.innerWidth + 1
+        }).length,
+      }))
+    await page.goto(target)
+    await page.waitForSelector('.paper .cell')
+    check('按手机的宽度排版，没有被缩成桌面版', Math.abs((await page.evaluate(() => window.innerWidth)) - width) <= 1, `${await page.evaluate(() => window.innerWidth)}px`)
+    const tabs = page.locator('.mobile-tabs button')
+    check('顶部有 5 个切换入口', (await tabs.count()) === 5, (await tabs.allTextContents()).join(' '))
+    const o1 = await overflow()
+    check('阅读页没有横向滚动', o1.doc <= 0 && o1.cells === 0, `多出 ${o1.doc}px，${o1.cells} 个字出界`)
+    const banner = await page.locator('.banner').evaluate((n) => {
+      const r = n.getBoundingClientRect()
+      return { h: r.height, sh: n.scrollHeight, bottom: r.bottom, scrollTop: document.querySelector('.scroll').getBoundingClientRect().top }
+    })
+    check('提示条完整显示，不被裁切', banner.h >= banner.sh - 1 && banner.scrollTop >= banner.bottom - 1, `高 ${banner.h}，内容 ${banner.sh}`)
+    await shotPhone('0-手机-阅读')
+    await page.locator('.paper .gt', { hasText: /^蜗$/ }).first().tap()
+    await page.waitForSelector('.char-pop')
+    const pop = await page.locator('.char-pop').boundingBox()
+    check('手指点一个字弹出气泡，气泡不出屏', pop.x >= 0 && pop.x + pop.width <= width, `左边 ${Math.round(pop.x)}，宽 ${Math.round(pop.width)}`)
+    await shotPhone('1-手机-点字气泡')
+    await page.keyboard.press('Escape')
+    for (const [label, n] of [['文本库', '2'], ['练一练', '3'], ['生字本', '4'], ['读速', '5']]) {
+      await page.locator('.mobile-tabs button', { hasText: label }).tap()
+      await page.waitForTimeout(60)
+      const visible = label === '文本库' ? await page.locator('.side .lib-item').first().isVisible() : await page.locator('.right .card').first().isVisible()
+      const o = await overflow()
+      check(`「${label}」页`, visible && o.doc <= 0 && o.cells === 0, `多出 ${o.doc}px`)
+      await shotPhone(`${n}-手机-${label === '文本库' ? '文本库' : label}`)
+    }
+    await page.locator('.mobile-tabs button', { hasText: '文本库' }).tap()
+    await page.locator('.side .lib-item', { hasText: '静夜思' }).tap()
+    await until(async () => (await title(page)) === '静夜思', '打开《静夜思》')
+    check('在手机上换一篇后直接进阅读页', (await page.locator('.paper').isVisible()) && (await page.locator('.mobile-tabs button').first().getAttribute('aria-selected')) === 'true')
+    const o2 = await overflow()
+    check('换文后仍无横向滚动', o2.doc <= 0 && o2.cells === 0)
+    await page.getByRole('button', { name: '换一篇' }).tap()
+    check('手机上也能打开“换一篇”', await page.getByRole('dialog', { name: '换一篇文字' }).isVisible())
+    await shotPhone('6-手机-换一篇')
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: '打印', exact: true }).tap()
+    await page.getByRole('menuitem', { name: '注音阅读纸' }).tap()
+    await page.locator('.print-root.open').waitFor()
+    const preview = await page.evaluate(() => {
+      const bar = document.querySelector('.print-bar').getBoundingClientRect()
+      return { barW: bar.width, vw: window.innerWidth, zoom: document.querySelector('.print-page').getBoundingClientRect().width, doc: document.documentElement.scrollWidth - window.innerWidth }
+    })
+    check('打印预览整张缩小到能看全，设置栏不出屏', preview.doc <= 0 && preview.zoom <= preview.vw && preview.barW <= preview.vw + 1, JSON.stringify(preview))
+    await shotPhone('7-手机-打印预览')
+    await ctx.close()
   })
-  check('提示条完整显示，不被裁切', banner.h >= banner.sh - 1 && banner.scrollTop >= banner.bottom - 1, `高 ${banner.h}，内容 ${banner.sh}`)
-  await shot(page, '20-手机-阅读')
-  await page.locator('.paper .gt', { hasText: /^蜗$/ }).first().click()
-  await page.waitForSelector('.char-pop')
-  const pop = await page.locator('.char-pop').boundingBox()
-  check('气泡不出屏', pop.x >= 0 && pop.x + pop.width <= 390, `左边 ${Math.round(pop.x)}，宽 ${Math.round(pop.width)}`)
-  await shot(page, '21-手机-点字气泡')
-  await page.keyboard.press('Escape')
-  for (const [label, name] of [['文本库', '22-手机-文本库'], ['练一练', '23-手机-练一练'], ['生字本', '24-手机-生字本'], ['读速', '25-手机-读速']]) {
-    await page.locator('.mobile-tabs button', { hasText: label }).click()
-    await page.waitForTimeout(60)
-    const visible = label === '文本库' ? await page.locator('.side .lib-item').first().isVisible() : await page.locator('.right .card').first().isVisible()
-    const o = await overflow()
-    check(`「${label}」页`, visible && o.doc <= 0 && o.cells === 0, `多出 ${o.doc}px`)
-    await shot(page, name)
-  }
-  await page.locator('.mobile-tabs button', { hasText: '文本库' }).click()
-  await openTitle(page, '静夜思')
-  check('在手机上换一篇后直接进阅读页', await page.locator('.paper').isVisible() && (await title(page)) === '静夜思')
-  const o2 = await overflow()
-  check('换文后仍无横向滚动', o2.doc <= 0 && o2.cells === 0)
-  await page.getByRole('button', { name: '换一篇' }).click()
-  check('手机上也能打开“换一篇”', await page.getByRole('dialog', { name: '换一篇文字' }).isVisible())
-  await shot(page, '26-手机-换一篇')
-  await ctx.close()
-})
+}
 
 await step('小笔记本（1100 × 700）', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1100, height: 700 }, locale: 'zh-CN', reducedMotion: 'reduce' })

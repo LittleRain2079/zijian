@@ -4,7 +4,7 @@ import { buildDoc, chunksOfSentence, defaultReading, readingsOf, type Doc } from
 
 const hanPy = (doc: Doc) => doc.cells.filter((c) => c.han).map((c) => c.py).join(' ')
 
-// 每一条期望读音都经过人工核对
+// 每一条期望读音都逐条核对过
 const CASES: [string, string][] = [
   ['床前明月光，疑是地上霜。', 'chuáng qián míng yuè guāng yí shì dì shàng shuāng'],
   ['春眠不觉晓，处处闻啼鸟。', 'chūn mián bù jué xiǎo chù chù wén tí niǎo'],

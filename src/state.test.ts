@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest'
+import { DEFAULT_PRINT, DEFAULT_SETTINGS, isAttempts, isPrintSettings, sanitizeSettings } from './state'
+
+// 存在本机的数据每次读出来都要先校验：格式不对的整份不用，退回默认值。
+
+const attempt = (extra: Record<string, unknown> = {}) => ({ at: 1, title: '春晓', han: 10, errors: 0, seconds: 60, cpm: 10, acc: 1, ...extra })
+const setup = { pinyin: 'all', chunk: true, focus: false }
+
+describe('读速记录', () => {
+  it('1.1 之前的记录没有显示设置和读者，照样认', () => {
+    expect(isAttempts([attempt(), attempt({ reader: '小明' }), attempt({ setup })])).toBe(true)
+    expect(isAttempts([])).toBe(true)
+  })
+
+  it('显示设置的形状不对，整份不用', () => {
+    for (const bad of [
+      attempt({ setup: null }),
+      attempt({ setup: { pinyin: 'all', chunk: 'yes', focus: false } }),
+      attempt({ setup: { pinyin: 'all', chunk: true } }),
+      attempt({ reader: 12 }),
+      attempt({ cpm: '10' }),
+      attempt({ errors: -1 }),
+      attempt({ errors: 11, han: 10 }),
+      attempt({ acc: 1.2 }),
+    ]) {
+      expect(isAttempts([attempt(), bad])).toBe(false)
+    }
+  })
+})
+
+describe('打印设置', () => {
+  it('三个档位都要在范围内', () => {
+    expect(isPrintSettings(DEFAULT_PRINT)).toBe(true)
+    expect(isPrintSettings({ size: 3, leading: 0, cell: 2 })).toBe(true)
+    for (const bad of [null, {}, { size: 4, leading: 1, cell: 1 }, { size: 1.5, leading: 1, cell: 1 }, { size: 1, leading: 1, cell: '2' }]) {
+      expect(isPrintSettings(bad)).toBe(false)
+    }
+  })
+})
+
+describe('阅读设置', () => {
+  it('数值越界时拉回范围内', () => {
+    const fixed = sanitizeSettings({ ...DEFAULT_SETTINGS, fontSize: 999, lineHeight: 0, rate: 9 })
+    expect([fixed.fontSize, fixed.lineHeight, fixed.rate]).toEqual([40, 1.7, 1.2])
+  })
+})

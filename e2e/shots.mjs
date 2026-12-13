@@ -155,6 +155,25 @@ await page.getByRole('dialog', { name: '使用说明' }).waitFor()
 await shot('12-help')
 await page.keyboard.press('Escape')
 
+// 10. 打印预览：一张 A4 宽的纸，顶上一条设置栏
+await page.getByRole('button', { name: '打印', exact: true }).click()
+await page.getByRole('menuitem', { name: '注音阅读纸' }).click()
+await page.locator('.print-root.open').waitFor()
+await wait(250)
+await shot('19-print-preview')
+await page.keyboard.press('Escape')
+await wait(200)
+
+// 11. 读音纠错词表：先改一个多音字，再从左侧打开
+await tapHan((await hanText(page)).indexOf('爬得慢') + 1)
+await page.locator('.char-pop .chip', { hasText: 'dé' }).click()
+await page.keyboard.press('Escape')
+await page.locator('.side .fix-link').click()
+await page.getByRole('dialog', { name: '读音纠错词表' }).waitFor()
+await toastGone()
+await shot('18-corrections')
+await page.keyboard.press('Escape')
+
 // 给人检查排版用的局部放大图（不进 README）
 const review = path.join(root, 'e2e', 'out')
 mkdirSync(review, { recursive: true })

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildDoc, type Doc } from '../engine/text'
-import { SpeechReader, pickVoice, type ChunkPos, type SpeechStatus } from './speech'
+import { SpeechReader, defaultSynth, pickVoice, type ChunkPos, type SpeechStatus } from './speech'
 
 // 用假的语音引擎验证排队逻辑：真实设备上没有声卡也能跑。
 class FakeUtterance {
@@ -94,6 +94,38 @@ describe('朗读控制器', () => {
   it('没有中文语音时标记为无语音', () => {
     const r = reader(fakeSynth([]))
     expect(r.status).toBe('no-voice')
+  })
+
+  it('语音列表取不出来的浏览器按「没有语音」处理，调用不出错', () => {
+    // 「没有语音」时界面会禁用朗读按钮，这里只保证控制器自己不会因此报错
+    const broken = { ...fakeSynth(), getVoices: () => { throw new Error('not implemented') } }
+    const r = reader(broken as never)
+    expect(r.status).toBe('no-voice')
+    expect(() => {
+      r.play()
+      r.speakOnce('你好')
+      r.pause()
+      r.stop()
+    }).not.toThrow()
+    expect(statuses).toEqual(['no-voice'])
+  })
+
+  it('speechSynthesis 是残缺的对象时，当成不支持', () => {
+    vi.stubGlobal('window', { speechSynthesis: { speak: () => {}, cancel: () => {} } })
+    expect(defaultSynth()).toBeNull()
+    vi.stubGlobal('window', { speechSynthesis: {} })
+    expect(defaultSynth()).toBeNull()
+    vi.stubGlobal('window', {})
+    expect(defaultSynth()).toBeNull()
+    // 完整的对象才接上
+    const said: string[] = []
+    vi.stubGlobal('window', { speechSynthesis: { speak: (u: FakeUtterance) => said.push(u.text), cancel: () => {}, getVoices: () => [] } })
+    const synth = defaultSynth()
+    synth?.speak(new FakeUtterance('你好') as never)
+    expect(synth?.getVoices()).toEqual([])
+    expect(() => synth?.addEventListener('voiceschanged', () => {})).not.toThrow()
+    expect(said).toEqual(['你好'])
+    vi.unstubAllGlobals()
   })
 
   it('按句、按小块依次朗读，读到最后通知结束', () => {

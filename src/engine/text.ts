@@ -78,7 +78,8 @@ export function isHan(ch: string): boolean {
   return ch.length === 1 && isHanCode(ch.charCodeAt(0))
 }
 
-const PINYIN_RE = /^[a-züāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜńňǹḿ]+$/
+/** 一个带声调的拼音，例如「lǜ」「shuǎng」 */
+export const PINYIN_RE = /^[a-züāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜńňǹḿ]+$/
 const PLACEHOLDER = '\uFFFC'
 
 // 把整理好的多音词注册进注音词典，在字符串层面直接生效
@@ -215,8 +216,13 @@ export function hanCount(doc: Doc, start: number, end: number): number {
   return n
 }
 
-/** 构建文档。overrides：手动改过的读音，键是字序号。 */
+/** 构建文档，并且应用改过的读音（overrides 的键是字序号）。 */
 export function buildDoc(text: string, overrides: Readonly<Record<number, string>> = {}): Doc {
+  return applyOverrides(buildBase(text), overrides)
+}
+
+/** 构建文档的第一步：拆字、分词、注音、断句。这时还没有应用改过的读音。 */
+export function buildBase(text: string): Doc {
   const lines = text.replace(/\r\n?/g, '\n').replace(/[\t\u00a0]+/g, ' ').split('\n')
   const cells: Cell[] = []
   const words: Word[] = []
@@ -332,16 +338,7 @@ export function buildDoc(text: string, overrides: Readonly<Record<number, string
     }
   }
 
-  // 手动改过的读音
-  for (const [key, py] of Object.entries(overrides)) {
-    const cell = cells[Number(key)]
-    if (cell?.han && PINYIN_RE.test(py)) cell.py = py
-  }
-  for (const word of words) {
-    let py = ''
-    for (let i = word.start; i < word.end; i++) if (cells[i].han) py += (py ? ' ' : '') + cells[i].py
-    word.py = py
-  }
+  for (const word of words) word.py = readingsOfRange(cells, word)
   sentences.forEach((s, si) => {
     for (let i = s.start; i < s.end; i++) cells[i].sent = si
   })
@@ -350,6 +347,30 @@ export function buildDoc(text: string, overrides: Readonly<Record<number, string
   })
 
   return { text, cells, words, clusters, sentences, paragraphs }
+}
+
+function readingsOfRange(cells: readonly Cell[], range: Range): string {
+  let py = ''
+  for (let i = range.start; i < range.end; i++) if (cells[i].han) py += (py ? ' ' : '') + cells[i].py
+  return py
+}
+
+/**
+ * 在排好的文档上应用改过的读音（overrides 的键是字序号）。
+ * 不改动传进来的文档；没有需要改的地方就原样返回。
+ */
+export function applyOverrides(doc: Doc, overrides: Readonly<Record<number, string>> = {}): Doc {
+  const cells = doc.cells.slice()
+  let changed = false
+  for (const [key, py] of Object.entries(overrides)) {
+    const cell = cells[Number(key)]
+    if (!cell?.han || !PINYIN_RE.test(py) || cell.py === py) continue
+    cells[cell.i] = { ...cell, py }
+    changed = true
+  }
+  if (!changed) return doc
+  const words = doc.words.map((word) => ({ ...word, py: readingsOfRange(cells, word) }))
+  return { ...doc, cells, words }
 }
 
 /** 把一句话切成朗读小块：在逗号类标点后断开，过长的再在词边界断开。 */

@@ -32,6 +32,23 @@ export const DEFAULT_SETTINGS: Settings = {
   rate: 0.8,
 }
 
+/** 打印设置。三个都是档位的序号，档位在 ui/PrintView.tsx 里 */
+export interface PrintSettings {
+  /** 字号：0 小 1 标准 2 大 3 特大 */
+  size: number
+  /** 行距：0 紧凑 1 标准 2 宽松 */
+  leading: number
+  /** 描红纸的格子：0 小 1 标准 2 大 */
+  cell: number
+}
+
+export const DEFAULT_PRINT: PrintSettings = { size: 1, leading: 1, cell: 1 }
+
+export function isPrintSettings(x: unknown): x is PrintSettings {
+  const level = (v: unknown, max: number) => isNumber(v) && Number.isInteger(v) && v >= 0 && v <= max
+  return isRecord(x) && level(x.size, 3) && level(x.leading, 2) && level(x.cell, 2)
+}
+
 export interface DocInfo {
   title: string
   byline: string
@@ -65,6 +82,9 @@ const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x
 
 const isScore = (x: unknown): x is Score =>
   Array.isArray(x) && x.length === 2 && isNumber(x[0]) && isNumber(x[1]) && x[0] >= 0 && x[1] >= x[0]
+
+/** 读速记录里「当时怎么显示的」这一项；1.1 之前的记录没有 */
+const isReadingSetup = (x: unknown): boolean => isRecord(x) && isString(x.pinyin) && isBool(x.chunk) && isBool(x.focus)
 
 const isStringMap = (x: unknown): x is Record<string, string> =>
   isRecord(x) && Object.values(x).every(isString)
@@ -115,7 +135,18 @@ export function isAttempts(x: unknown): x is Attempt[] {
         isNumber(a.errors) &&
         isNumber(a.seconds) &&
         isNumber(a.cpm) &&
-        isNumber(a.acc),
+        isNumber(a.acc) &&
+        // 取值范围和 attemptOf 生成的记录一致
+        a.han >= 0 &&
+        a.errors >= 0 &&
+        a.errors <= a.han &&
+        a.seconds >= 0 &&
+        a.cpm >= 0 &&
+        a.acc >= 0 &&
+        a.acc <= 1 &&
+        // 这两项可以没有（旧记录）；有就必须是对的形状
+        (a.setup === undefined || isReadingSetup(a.setup)) &&
+        (a.reader === undefined || isString(a.reader)),
     )
   )
 }

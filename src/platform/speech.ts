@@ -102,7 +102,13 @@ export class SpeechReader {
 
   private refreshVoices() {
     if (!this.synth) return
-    this.voices = (this.synth.getVoices() ?? []).filter((v): v is SpeechSynthesisVoice => v != null)
+    let voices: SpeechSynthesisVoice[] = []
+    try {
+      voices = (this.synth.getVoices() ?? []).filter((v): v is SpeechSynthesisVoice => v != null)
+    } catch {
+      /* 语音列表取不出来的浏览器按「没有语音」处理，别的功能照常 */
+    }
+    this.voices = voices
     this.voice = pickVoice(this.voices)
     const next: SpeechStatus = this.voices.length === 0 ? 'no-voice' : this.voice ? 'ready' : 'no-voice'
     if (next !== this.status) {
@@ -260,13 +266,15 @@ export class SpeechReader {
 }
 
 export function defaultSynth(): SpeechSynth | null {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null
-  const synth = window.speechSynthesis
+  if (typeof window === 'undefined') return null
+  const synth = (window as unknown as { speechSynthesis?: Partial<SpeechSynthesis> }).speechSynthesis
+  // 个别浏览器有 speechSynthesis 这个对象却是残缺的（Windows 上的 WebKit 就没有 getVoices）：当成不支持
+  if (typeof synth?.speak !== 'function' || typeof synth.getVoices !== 'function') return null
   return {
-    speak: (u) => synth.speak(u),
-    cancel: () => synth.cancel(),
-    getVoices: () => synth.getVoices(),
-    addEventListener: (type, listener) => synth.addEventListener(type, listener),
-    removeEventListener: (type, listener) => synth.removeEventListener(type, listener),
+    speak: (u) => synth.speak?.(u),
+    cancel: () => synth.cancel?.(),
+    getVoices: () => synth.getVoices?.() ?? [],
+    addEventListener: (type, listener) => synth.addEventListener?.(type as keyof SpeechSynthesisEventMap, listener as EventListener),
+    removeEventListener: (type, listener) => synth.removeEventListener?.(type as keyof SpeechSynthesisEventMap, listener as EventListener),
   }
 }

@@ -26,6 +26,8 @@ export type IconName =
   | 'timer'
   | 'backspace'
   | 'list'
+  | 'copy'
+  | 'download'
 
 const solid = { fill: 'currentColor', stroke: 'none' }
 
@@ -138,6 +140,19 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <path d="M8.5 6.5h11M8.5 12h11M8.5 17.5h11" />
       <path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" />
+    </>
+  ),
+  copy: (
+    <>
+      <rect x="8.5" y="8.5" width="11" height="11" rx="1.8" />
+      <path d="M15.5 8.5V6.3a1.8 1.8 0 0 0-1.8-1.8H6.3a1.8 1.8 0 0 0-1.8 1.8v7.4a1.8 1.8 0 0 0 1.8 1.8h2.2" />
+    </>
+  ),
+  download: (
+    <>
+      <path d="M12 4.5v11" />
+      <path d="M7.5 11l4.5 4.5 4.5-4.5" />
+      <path d="M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15" />
     </>
   ),
 }
