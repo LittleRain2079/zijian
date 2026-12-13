@@ -52,12 +52,15 @@ npm install
 npm run dev        # 本地开发
 npm test           # 单元测试
 npm run build      # 生成单文件 dist/index.html
+npm run package    # 重新生成 release/zijian-1.0.0-html.zip（内容取自 dist/index.html）
 npm run e2e        # 端到端检查（需要本机装有 Edge 或 Chrome）
 npm run shots      # 重新生成 docs/screenshots 里的截图
 npm run demo       # 重新录制 docs/demo.webm（脚本自动走的流程，静音、带字幕）
 ```
 
 需要 Node.js 22 或更高版本。
+
+改了代码之后，`npm run build` 生成新的 `dist/index.html` 后要接着跑 `npm run package`，否则压缩包里还是旧的构建产物。
 
 ## 三步上手
 
@@ -142,8 +145,8 @@ e2e/            端到端检查、产品截图
 
 | 层 | 数量 | 命令 | 覆盖什么 |
 | --- | --- | --- | --- |
-| 单元测试 | 122 项 | `npm test` | 分词、注音、断句、难度、出题、读速、存储、朗读控制器 |
-| 端到端 | 98 项 | `npm run e2e` | 用本机的 Edge 打开构建产物，把主要流程走一遍 |
+| 单元测试 | 128 项 | `npm test` | 分词、注音、断句、难度、出题、读速、存储、导入截断、朗读控制器 |
+| 端到端 | 99 项 | `npm run e2e` | 用本机的 Edge 打开构建产物，把主要流程走一遍 |
 
 端到端检查直接打开 `dist/index.html`（也就是用户拿到手的样子），用 Playwright 驱动真实的浏览器，检查：正文和注音是否正确渲染、阅读设置、点字气泡、朗读跟读、专注行、换文本、练习、读速计时（包括 60 秒到点自动结束）、导入 GBK 文件、三种打印稿（并导出 PDF）、手机宽度下 5 个页面都没有横向滚动、整个过程的网络请求（应当只有这一个文件）和控制台报错（应当为零）。朗读逻辑用一个按顺序回调的假语音引擎验证，另外会单独报告本机真实语音的情况。
 

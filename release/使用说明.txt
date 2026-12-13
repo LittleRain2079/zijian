@@ -1,0 +1,6 @@
+字间 ZiJian 1.0.0
+
+解压后双击 zijian.html，用 Chrome、Edge、Firefox 或 Safari 打开即可。
+不联网、不登录，文字和记录只保存在这台设备的浏览器里。
+
+源代码与说明：https://gitee.com/bytexg/trae-ai-entries
