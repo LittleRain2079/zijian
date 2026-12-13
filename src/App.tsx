@@ -180,7 +180,7 @@ export default function App() {
     if (!fluency) return
     const timer = setInterval(() => {
       const elapsed = (Date.now() - fluency.startAt) / 1000
-      setNow(elapsed)
+      setNow(Date.now())
       if (elapsed >= FLUENCY_SECONDS) stopRef.current()
     }, 250)
     return () => clearInterval(timer)
