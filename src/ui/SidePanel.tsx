@@ -2,6 +2,7 @@ import type { Analysis } from '../engine/analyze'
 import type { Doc } from '../engine/text'
 import { SAMPLES, type Sample } from '../data/samples'
 import { Icon } from './icons'
+import { LibraryList } from './LibraryList'
 
 interface Props {
   doc: Doc
@@ -17,7 +18,6 @@ interface Props {
 }
 
 export function SidePanel({ analysis, docTitle, docHint, fixCount, onCorrections, onPick, onImport, onLocate }: Props) {
-  const current = SAMPLES.find((s) => s.title === docTitle)
   return (
     <aside className="side" aria-label="文本信息和文本库">
       <section className="card">
@@ -93,17 +93,7 @@ export function SidePanel({ analysis, docTitle, docHint, fixCount, onCorrections
           文本库
           <span className="count">{SAMPLES.length} 篇</span>
         </h2>
-        <div className="lib" role="list">
-          {SAMPLES.map((s) => (
-            <button key={s.id} role="listitem" className="lib-item" aria-current={current?.id === s.id} onClick={() => onPick(s)}>
-              <b>{s.title}</b>
-              <small>{s.grade}</small>
-              <small>
-                {s.kind} · {s.byline}
-              </small>
-            </button>
-          ))}
-        </div>
+        <LibraryList currentTitle={docTitle} onPick={onPick} />
         <button className="btn" style={{ width: '100%', marginTop: 10 }} onClick={onImport}>
           <Icon name="upload" />
           读我自己的文字

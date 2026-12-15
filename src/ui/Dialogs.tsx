@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { SAMPLES, type Sample } from '../data/samples'
+import type { Sample } from '../data/samples'
 import { APP_VERSION } from '../version'
+import { LibraryList } from './LibraryList'
 
 // 两个对话框：选文 / 粘贴文字，以及使用说明。
 
@@ -79,17 +80,7 @@ export function ImportDialog({ currentTitle, onPick, onCustom, onClose }: Import
         </div>
         <div className="dialog-body">
           <h3>内置文本</h3>
-          <div className="lib">
-            {SAMPLES.map((s) => (
-              <button key={s.id} className="lib-item" aria-current={s.title === currentTitle} onClick={() => onPick(s)}>
-                <b>{s.title}</b>
-                <small>{s.grade}</small>
-                <small>
-                  {s.kind} · {s.byline}
-                </small>
-              </button>
-            ))}
-          </div>
+          <LibraryList currentTitle={currentTitle} onPick={onPick} />
 
           <h3>读我自己的文字</h3>
           <input className="field" placeholder="标题（可不填）" value={title} maxLength={40} onChange={(e) => setTitle(e.target.value)} />

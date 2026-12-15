@@ -578,7 +578,8 @@ const requests = []
     await page.getByRole('button', { name: '换一篇' }).click()
     const dlg = page.getByRole('dialog', { name: '换一篇文字' })
     await dlg.waitFor()
-    check('对话框里能选内置文本', (await dlg.locator('.lib-item').count()) === 9)
+    check('对话框里能选内置文本', (await dlg.locator('.lib-item').count()) === 20)
+    check('文库按年级段分组', (await dlg.locator('.lib-band').count()) === 4)
     await dlg.locator('input[type=file]').setInputFiles({
       name: 'gbk.txt',
       mimeType: 'text/plain',

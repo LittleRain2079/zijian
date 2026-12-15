@@ -1029,6 +1029,23 @@ input[type='range'] {
   gap: 2px;
 }
 
+/* 分组行不参与布局，让组里的条目和别的条目排在同一列里 */
+.lib-group {
+  display: contents;
+}
+
+.lib-band {
+  margin: 12px 0 4px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.lib-group:first-child .lib-band {
+  margin-top: 2px;
+}
+
 .lib-item {
   display: grid;
   grid-template-columns: 1fr auto;
