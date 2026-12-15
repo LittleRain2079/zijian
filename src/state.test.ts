@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_PRINT, DEFAULT_SETTINGS, isAttempts, isPrintSettings, sanitizeSettings } from './state'
+import { DEFAULT_PRINT, DEFAULT_SETTINGS, isAttempts, isCheckins, isPrintSettings, sanitizeSettings } from './state'
 
 // 存在本机的数据每次读出来都要先校验：格式不对的整份不用，退回默认值。
 
@@ -34,6 +34,16 @@ describe('打印设置', () => {
     expect(isPrintSettings({ size: 3, leading: 0, cell: 2 })).toBe(true)
     for (const bad of [null, {}, { size: 4, leading: 1, cell: 1 }, { size: 1.5, leading: 1, cell: 1 }, { size: 1, leading: 1, cell: '2' }]) {
       expect(isPrintSettings(bad)).toBe(false)
+    }
+  })
+})
+
+describe('每日打卡', () => {
+  it('日期键和字数都要对', () => {
+    expect(isCheckins({})).toBe(true)
+    expect(isCheckins({ '2026-12-15': 120 })).toBe(true)
+    for (const bad of [{ '12-15': 1 }, { '2026-12-15': -1 }, { '2026-12-15': '120' }, []]) {
+      expect(isCheckins(bad)).toBe(false)
     }
   })
 })

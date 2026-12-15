@@ -7,6 +7,7 @@ import {
 } from './profiles'
 import { SAMPLES, type Sample } from './data/samples'
 import { analyze } from './engine/analyze'
+import { addChars, dayKey } from './engine/checkin'
 import {
   correctionOf,
   correctionsFromMap,
@@ -21,12 +22,13 @@ import { makeQuestions } from './engine/exercise'
 import { hashString } from './engine/random'
 import { applyOverrides, buildBase, chunksOfSentence, hanCount, type Range } from './engine/text'
 import { SpeechReader, defaultSynth, type ChunkPos, type SpeechStatus } from './platform/speech'
-import { isString } from './platform/storage'
+import { isNumber, isString } from './platform/storage'
 import { saveTextFile } from './platform/share'
 import {
   DEFAULT_PRINT,
   DEFAULT_SETTINGS,
   isAttempts,
+  isCheckins,
   isClassGroups,
   isDocInfo,
   isOverrides,
@@ -46,6 +48,7 @@ import {
   type WordEntry,
 } from './state'
 import { HelpDialog, ImportDialog } from './ui/Dialogs'
+import { CheckinPanel } from './ui/CheckinPanel'
 import { CorrectionsDialog } from './ui/CorrectionsDialog'
 import { Icon } from './ui/icons'
 import { PrintView, type PrintMode } from './ui/PrintView'
@@ -74,7 +77,7 @@ interface FluencyState {
 }
 
 type View = 'read' | 'side' | 'panel'
-type PanelTab = 'practice' | 'wordbook' | 'fluency'
+type PanelTab = 'practice' | 'wordbook' | 'fluency' | 'checkin'
 type Dialog = 'import' | 'help' | 'corrections' | 'profiles' | 'classroom' | null
 
 interface WorkspaceProps {
@@ -90,6 +93,7 @@ const PANELS: { id: PanelTab; label: string }[] = [
   { id: 'practice', label: '练一练' },
   { id: 'wordbook', label: '生字本' },
   { id: 'fluency', label: '读速' },
+  { id: 'checkin', label: '打卡' },
 ]
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.max(0, Math.floor(s % 60))).padStart(2, '0')}`
@@ -111,6 +115,9 @@ function Workspace({ profile, profiles, setProfiles, classes, setClasses, onSwit
   const [seenIntro, setSeenIntro] = usePersistentState<boolean>(profileKey(pid, 'intro'), false, (x): x is boolean => typeof x === 'boolean')
   const [printSettings, setPrintSettings] = usePersistentState(profileKey(pid, 'print'), DEFAULT_PRINT, isPrintSettings)
   const [readerName, setReaderName] = usePersistentState<string>(profileKey(pid, 'reader'), '', isString)
+  // 每天读多少字的目标（0 = 还没设）和打卡记录
+  const [goal, setGoal] = usePersistentState<number>(profileKey(pid, 'goal'), 0, (x): x is number => isNumber(x) && x >= 0)
+  const [checkins, setCheckins] = usePersistentState(profileKey(pid, 'checkins'), {}, isCheckins)
 
   const base = useMemo(() => buildBase(docInfo.text), [docInfo.text])
   const textKey = String(hashString(docInfo.text))
@@ -237,9 +244,14 @@ function Workspace({ profile, profiles, setProfiles, classes, setClasses, onSwit
     setFluency(null)
     setAttempts((list) => [...list, attempt].slice(-MAX_ATTEMPTS))
     setLastAttempt(attempt)
+    // 读过的字数记到当天，读够目标就打卡
+    const today = dayKey(Date.now())
+    const before = checkins[today] ?? 0
+    setCheckins((m) => addChars(m, today, han))
+    if (goal > 0 && before < goal && before + han >= goal) notify('今天的阅读目标完成了，打卡！')
     setTab('fluency')
     setView('panel')
-  }, [doc, docInfo.title, fluency, setAttempts])
+  }, [checkins, doc, docInfo.title, fluency, goal, setAttempts, setCheckins, notify])
   stopRef.current = stopFluency
 
   const startFluency = () => {
@@ -464,16 +476,16 @@ function Workspace({ profile, profiles, setProfiles, classes, setClasses, onSwit
           <button aria-selected={view === 'side'} onClick={() => setView('side')}>
             文本库
           </button>
-          {(['practice', 'wordbook', 'fluency'] as PanelTab[]).map((t) => (
+          {PANELS.map((p) => (
             <button
-              key={t}
-              aria-selected={view === 'panel' && tab === t}
+              key={p.id}
+              aria-selected={view === 'panel' && tab === p.id}
               onClick={() => {
-                setTab(t)
+                setTab(p.id)
                 setView('panel')
               }}
             >
-              {t === 'practice' ? '练一练' : t === 'wordbook' ? '生字本' : '读速'}
+              {p.label}
             </button>
           ))}
         </nav>
@@ -604,6 +616,7 @@ function Workspace({ profile, profiles, setProfiles, classes, setClasses, onSwit
                 onExport={exportAttempts}
               />
             )}
+            {tab === 'checkin' && <CheckinPanel goal={goal} checkins={checkins} onGoal={setGoal} />}
           </aside>
         </main>
 

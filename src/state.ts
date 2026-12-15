@@ -1,4 +1,5 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
+import type { CheckinMap } from './engine/checkin'
 import type { Attempt } from './engine/fluency'
 import { isBool, isNumber, isRecord, isString, load, save } from './platform/storage'
 
@@ -183,6 +184,13 @@ export function isPracticeLog(x: unknown): x is Record<string, PracticeRecord> {
   return (
     isRecord(x) &&
     Object.values(x).every((r) => isRecord(r) && isScore(r.pick) && isScore(r.build))
+  )
+}
+
+/** 每日打卡：日期（YYYY-MM-DD）→ 当天读的汉字数 */
+export function isCheckins(x: unknown): x is CheckinMap {
+  return (
+    isRecord(x) && !Array.isArray(x) && Object.entries(x).every(([k, v]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && isNumber(v) && v >= 0)
   )
 }
 

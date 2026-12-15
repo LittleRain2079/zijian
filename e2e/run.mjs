@@ -574,6 +574,23 @@ const requests = []
     )
   })
 
+  await step('每日打卡', async () => {
+    await rightTab(page, '打卡')
+    await page.getByLabel('每天阅读目标字数').fill('60')
+    const text = async () => ((await page.locator('.right').textContent()) ?? '').replace(/\s+/g, ' ')
+    check('两次读速读的字数记到了今天', (await text()).includes('今天已读 70 字'))
+    check('读够目标自动打卡', (await text()).includes('目标完成，打卡'))
+    check('标题上写着连续打卡天数', (await text()).includes('已连续 1 天'))
+    check('日历上今天这一格已打卡', await page.locator('.cal-cell.today').evaluate((n) => n.classList.contains('met')))
+    check('日历七个表头、格子是七的倍数', (await page.locator('.cal-head').count()) === 7 && (await page.locator('.cal-cell').count()) % 7 === 0)
+    await shot(page, '12b-每日打卡')
+    const pid = await activeProfileId(page)
+    const saved = await page.evaluate((pid) => JSON.parse(localStorage.getItem(`zijian.v1.p.${pid}.checkins`)), pid)
+    check('打卡记录存进本机', Object.keys(saved).length === 1 && Object.values(saved)[0] === 70, JSON.stringify(saved))
+    const goal = await page.evaluate((pid) => JSON.parse(localStorage.getItem(`zijian.v1.p.${pid}.goal`)), pid)
+    check('目标也存进本机', goal === 60)
+  })
+
   await step('读自己的文字', async () => {
     await page.getByRole('button', { name: '换一篇' }).click()
     const dlg = page.getByRole('dialog', { name: '换一篇文字' })
@@ -868,7 +885,7 @@ for (const phone of PHONES) {
     await page.waitForSelector('.paper .cell')
     check('按手机的宽度排版，没有被缩成桌面版', Math.abs((await page.evaluate(() => window.innerWidth)) - width) <= 1, `${await page.evaluate(() => window.innerWidth)}px`)
     const tabs = page.locator('.mobile-tabs button')
-    check('顶部有 5 个切换入口', (await tabs.count()) === 5, (await tabs.allTextContents()).join(' '))
+    check('顶部有 6 个切换入口', (await tabs.count()) === 6, (await tabs.allTextContents()).join(' '))
     const o1 = await overflow()
     check('阅读页没有横向滚动', o1.doc <= 0 && o1.cells === 0, `多出 ${o1.doc}px，${o1.cells} 个字出界`)
     const banner = await page.locator('.banner').evaluate((n) => {
