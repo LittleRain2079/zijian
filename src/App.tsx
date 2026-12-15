@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import {
+  G_ACTIVE,
+  G_CLASSES,
+  G_PROFILES,
+  profileKey,
+} from './profiles'
 import { SAMPLES, type Sample } from './data/samples'
 import { analyze } from './engine/analyze'
 import {
@@ -21,17 +27,22 @@ import {
   DEFAULT_PRINT,
   DEFAULT_SETTINGS,
   isAttempts,
+  isClassGroups,
   isDocInfo,
   isOverrides,
   isPracticeLog,
   isPrintSettings,
+  isProfiles,
   isSettings,
   isWordbook,
+  newProfile,
   sanitizeSettings,
   usePersistentState,
+  type ClassGroup,
   type DocInfo,
   type OverrideMap,
   type PracticeRecord,
+  type Profile,
   type WordEntry,
 } from './state'
 import { HelpDialog, ImportDialog } from './ui/Dialogs'
@@ -43,6 +54,7 @@ import { Reader, type ReaderHandle } from './ui/Reader'
 import { SidePanel } from './ui/SidePanel'
 import { FluencyPanel, WordbookPanel } from './ui/StudyPanels'
 import { Toolbar } from './ui/Toolbar'
+import { ClassroomDialog, ProfileMenu, ProfilesDialog } from './ui/Profiles'
 
 const FIRST = SAMPLES.find((s) => s.id === 'woniu') ?? SAMPLES[0]
 const DEFAULT_DOC: DocInfo = { title: FIRST.title, byline: `${FIRST.byline} · ${FIRST.grade}`, text: FIRST.text, hint: FIRST.hint }
@@ -63,7 +75,16 @@ interface FluencyState {
 
 type View = 'read' | 'side' | 'panel'
 type PanelTab = 'practice' | 'wordbook' | 'fluency'
-type Dialog = 'import' | 'help' | 'corrections' | null
+type Dialog = 'import' | 'help' | 'corrections' | 'profiles' | 'classroom' | null
+
+interface WorkspaceProps {
+  profile: Profile
+  profiles: Profile[]
+  setProfiles: Dispatch<SetStateAction<Profile[]>>
+  classes: ClassGroup[]
+  setClasses: Dispatch<SetStateAction<ClassGroup[]>>
+  onSwitchProfile: (id: string) => void
+}
 
 const PANELS: { id: PanelTab; label: string }[] = [
   { id: 'practice', label: '练一练' },
@@ -75,20 +96,21 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.max(0, Math.flo
 
 const docFromSample = (s: Sample): DocInfo => ({ title: s.title, byline: `${s.byline} · ${s.grade}`, text: s.text, hint: s.hint })
 
-export default function App() {
-  const [rawSettings, setSettings] = usePersistentState('settings', DEFAULT_SETTINGS, isSettings)
+function Workspace({ profile, profiles, setProfiles, classes, setClasses, onSwitchProfile }: WorkspaceProps) {
+  const pid = profile.id
+  const [rawSettings, setSettings] = usePersistentState(profileKey(pid, 'settings'), DEFAULT_SETTINGS, isSettings)
   const settings = sanitizeSettings(rawSettings)
-  const [docInfo, setDocInfo] = usePersistentState<DocInfo>('doc', DEFAULT_DOC, isDocInfo)
-  const [wordbook, setWordbook] = usePersistentState<WordEntry[]>('wordbook', [], isWordbook)
-  const [attempts, setAttempts] = usePersistentState<Attempt[]>('attempts', [], isAttempts)
+  const [docInfo, setDocInfo] = usePersistentState<DocInfo>(profileKey(pid, 'doc'), DEFAULT_DOC, isDocInfo)
+  const [wordbook, setWordbook] = usePersistentState<WordEntry[]>(profileKey(pid, 'wordbook'), [], isWordbook)
+  const [attempts, setAttempts] = usePersistentState<Attempt[]>(profileKey(pid, 'attempts'), [], isAttempts)
   // 改过的读音：按「哪个句子里的第几个字」记，所以能分享，文字别处改了也不丢
-  const [corrections, setCorrections] = usePersistentState<Correction[]>('corrections', [], isCorrections)
+  const [corrections, setCorrections] = usePersistentState<Correction[]>(profileKey(pid, 'corrections'), [], isCorrections)
   // 1.1 之前改过的读音按位置存在这里；打开对应的文字时迁进 corrections
-  const [oldOverrides, setOldOverrides] = usePersistentState<OverrideMap>('overrides', {}, isOverrides)
-  const [practiceLog, setPracticeLog] = usePersistentState<Record<string, PracticeRecord>>('practice', {}, isPracticeLog)
-  const [seenIntro, setSeenIntro] = usePersistentState<boolean>('intro', false, (x): x is boolean => typeof x === 'boolean')
-  const [printSettings, setPrintSettings] = usePersistentState('print', DEFAULT_PRINT, isPrintSettings)
-  const [readerName, setReaderName] = usePersistentState<string>('reader', '', isString)
+  const [oldOverrides, setOldOverrides] = usePersistentState<OverrideMap>(profileKey(pid, 'overrides'), {}, isOverrides)
+  const [practiceLog, setPracticeLog] = usePersistentState<Record<string, PracticeRecord>>(profileKey(pid, 'practice'), {}, isPracticeLog)
+  const [seenIntro, setSeenIntro] = usePersistentState<boolean>(profileKey(pid, 'intro'), false, (x): x is boolean => typeof x === 'boolean')
+  const [printSettings, setPrintSettings] = usePersistentState(profileKey(pid, 'print'), DEFAULT_PRINT, isPrintSettings)
+  const [readerName, setReaderName] = usePersistentState<string>(profileKey(pid, 'reader'), '', isString)
 
   const base = useMemo(() => buildBase(docInfo.text), [docInfo.text])
   const textKey = String(hashString(docInfo.text))
@@ -177,6 +199,15 @@ export default function App() {
   }, [toast])
 
   const notify = useCallback((message: string) => setToast(message), [])
+
+  // 导入备份后刷新了页面，这里把结果提示出来
+  useEffect(() => {
+    const notice = sessionStorage.getItem('zijian.importNotice')
+    if (notice) {
+      sessionStorage.removeItem('zijian.importNotice')
+      setToast(notice)
+    }
+  }, [])
 
   const canSpeak = speechStatus === 'ready'
 
@@ -387,6 +418,13 @@ export default function App() {
             <span className="brand-sub">字和字之间，留一点空</span>
           </div>
           <div className="header-actions">
+            {profile.role === 'teacher' && (
+              <button className="btn" aria-label="班级" onClick={() => setDialog('classroom')}>
+                <Icon name="group" />
+                <span className="btn-label">班级</span>
+              </button>
+            )}
+            <ProfileMenu profile={profile} profiles={profiles} onSwitch={onSwitchProfile} onManage={() => setDialog('profiles')} />
             <button className="btn" aria-label="换一篇" onClick={() => setDialog('import')}>
               <Icon name="book" />
               <span className="btn-label">换一篇</span>
@@ -589,6 +627,31 @@ export default function App() {
             onClose={() => setDialog(null)}
           />
         )}
+        {dialog === 'profiles' && (
+          <ProfilesDialog
+            profiles={profiles}
+            activeId={profile.id}
+            onClose={() => setDialog(null)}
+            onAdd={(name, role) => setProfiles((list) => [...list, newProfile(name, role)])}
+            onUpdate={(id, patch) => setProfiles((list) => list.map((p) => (p.id === id ? { ...p, ...patch } : p)))}
+            onDelete={(id) => {
+              setProfiles((list) => list.filter((p) => p.id !== id))
+              setClasses((list) => list.map((c) => ({ ...c, studentIds: c.studentIds.filter((sid) => sid !== id) })))
+            }}
+            onSwitch={onSwitchProfile}
+          />
+        )}
+        {dialog === 'classroom' && profile.role === 'teacher' && (
+          <ClassroomDialog
+            owner={profile}
+            profiles={profiles}
+            setProfiles={setProfiles}
+            classes={classes}
+            setClasses={setClasses}
+            onSwitch={onSwitchProfile}
+            onClose={() => setDialog(null)}
+          />
+        )}
         {toast && (
           <div className="toast" role="status">
             {toast}
@@ -610,5 +673,38 @@ export default function App() {
         />
       )}
     </>
+  )
+}
+
+/** 外壳：管「有哪些档案、当前是谁、有哪些班级」这些全局状态，再交给 Workspace 按当前档案渲染。 */
+export default function App() {
+  const [profiles, setProfiles] = usePersistentState<Profile[]>(G_PROFILES, [], isProfiles)
+  const [classes, setClasses] = usePersistentState<ClassGroup[]>(G_CLASSES, [], isClassGroups)
+  const [activeId, setActiveId] = usePersistentState<string>(G_ACTIVE, '', isString)
+
+  // 没有档案时建一个默认的；当前档案不见了就退回第一个
+  useEffect(() => {
+    if (profiles.length === 0) {
+      const p = newProfile('我', 'student')
+      setProfiles([p])
+      setActiveId(p.id)
+    } else if (!profiles.some((p) => p.id === activeId)) {
+      setActiveId(profiles[0].id)
+    }
+  }, [profiles, activeId, setProfiles, setActiveId])
+
+  const active = profiles.find((p) => p.id === activeId) ?? profiles[0]
+  if (!active) return null
+
+  return (
+    <Workspace
+      key={active.id}
+      profile={active}
+      profiles={profiles}
+      setProfiles={setProfiles}
+      classes={classes}
+      setClasses={setClasses}
+      onSwitchProfile={setActiveId}
+    />
   )
 }

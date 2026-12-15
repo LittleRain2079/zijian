@@ -73,6 +73,28 @@ export interface PracticeRecord {
   build: Score
 }
 
+/** 档案角色：老师管班级、看进度；学生是读者；家长可以陪读。 */
+export type Role = 'teacher' | 'student' | 'parent'
+
+export interface Profile {
+  id: string
+  name: string
+  role: Role
+  /** 创建时间 */
+  at: number
+}
+
+/** 班级：老师把学生档案归到一起，方便看全班进度。 */
+export interface ClassGroup {
+  id: string
+  name: string
+  /** 创建这个班级的老师档案 */
+  ownerId: string
+  /** 班级里的学生档案 id */
+  studentIds: string[]
+  at: number
+}
+
 const oneOf =
   <T extends string>(...values: readonly T[]) =>
   (x: unknown): x is T =>
@@ -162,6 +184,47 @@ export function isPracticeLog(x: unknown): x is Record<string, PracticeRecord> {
     isRecord(x) &&
     Object.values(x).every((r) => isRecord(r) && isScore(r.pick) && isScore(r.build))
   )
+}
+
+const isRole = (x: unknown): x is Role => x === 'teacher' || x === 'student' || x === 'parent'
+
+export function isProfile(x: unknown): x is Profile {
+  return isRecord(x) && isString(x.id) && x.id.length > 0 && isString(x.name) && isRole(x.role) && isNumber(x.at)
+}
+
+export function isProfiles(x: unknown): x is Profile[] {
+  return Array.isArray(x) && x.every(isProfile) && new Set(x.map((p) => p.id)).size === x.length
+}
+
+export function isClassGroup(x: unknown): x is ClassGroup {
+  return (
+    isRecord(x) &&
+    isString(x.id) &&
+    x.id.length > 0 &&
+    isString(x.name) &&
+    isString(x.ownerId) &&
+    Array.isArray(x.studentIds) &&
+    x.studentIds.every(isString) &&
+    isNumber(x.at)
+  )
+}
+
+export function isClassGroups(x: unknown): x is ClassGroup[] {
+  return Array.isArray(x) && x.every(isClassGroup) && new Set(x.map((c) => c.id)).size === x.length
+}
+
+/** 生成一个本机唯一的 id（离线单机够用）。 */
+export function newId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+export function newProfile(name: string, role: Role): Profile {
+  return { id: newId(), name, role, at: Date.now() }
+}
+
+export function newClassGroup(name: string, ownerId: string): ClassGroup {
+  return { id: newId(), name, ownerId, studentIds: [], at: Date.now() }
 }
 
 /** 保存在本机的一组状态：首次读取时校验，之后每次变化都会写回。 */

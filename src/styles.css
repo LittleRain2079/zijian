@@ -2051,3 +2051,208 @@ textarea.field {
     scroll-behavior: auto !important;
   }
 }
+
+/* ---------- 档案与班级 ---------- */
+
+.profile-chip-name {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.role-badge {
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.role-badge.student {
+  background: var(--teal-soft);
+  color: var(--teal);
+}
+
+.role-badge.parent {
+  background: #eef1f6;
+  color: var(--ink-2);
+}
+
+.profile-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  min-width: 220px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.profile-menu .item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  text-align: left;
+  color: var(--ink);
+}
+
+.profile-menu .item:hover {
+  background: #faf8f3;
+}
+
+.profile-menu .item[aria-current='true'] {
+  background: var(--accent-soft);
+}
+
+.profile-menu .item b {
+  font-weight: 600;
+}
+
+.profile-menu .item small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.profile-menu-sep {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--line);
+}
+
+.class-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.class-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: #faf8f3;
+}
+
+.class-item .profile-name-input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.class-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  text-align: left;
+}
+
+.class-row:hover {
+  background: #faf8f3;
+}
+
+.class-row[aria-current='true'] {
+  background: var(--accent-soft);
+}
+
+.class-row b {
+  flex: 1;
+  font-weight: 600;
+}
+
+.class-row small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.dialog.classroom {
+  width: min(720px, 100%);
+}
+
+.section {
+  margin-top: 18px;
+}
+
+.section:first-child {
+  margin-top: 0;
+}
+
+.section-title {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.section-head .section-title {
+  margin-bottom: 0;
+  flex: 1;
+}
+
+.student-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: #faf8f3;
+  margin-top: 6px;
+}
+
+.student-row .who {
+  flex: 1;
+  min-width: 0;
+}
+
+.student-row .who b {
+  font-weight: 600;
+}
+
+.student-row .who small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.student-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.student-stats .stat {
+  text-align: center;
+}
+
+.student-stats .stat b {
+  display: block;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.student-stats .stat span {
+  font-size: 11px;
+  color: var(--muted);
+}

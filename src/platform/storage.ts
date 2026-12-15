@@ -45,3 +45,27 @@ export function remove(key: string): void {
     /* 忽略 */
   }
 }
+
+/** 读取某个键的原始字符串（不解析 JSON），用于迁移旧数据。 */
+export function peek(key: string): string | null {
+  try {
+    return area()?.getItem(PREFIX + key) ?? null
+  } catch {
+    return null
+  }
+}
+
+/** 把一个键的原始字符串原样搬到另一个键（不解析 JSON），用于迁移旧数据。 */
+export function move(keyFrom: string, keyTo: string): boolean {
+  const store = area()
+  if (!store) return false
+  try {
+    const raw = store.getItem(PREFIX + keyFrom)
+    if (raw == null) return false
+    store.setItem(PREFIX + keyTo, raw)
+    store.removeItem(PREFIX + keyFrom)
+    return true
+  } catch {
+    return false
+  }
+}

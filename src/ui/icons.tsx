@@ -28,6 +28,8 @@ export type IconName =
   | 'list'
   | 'copy'
   | 'download'
+  | 'user'
+  | 'group'
 
 const solid = { fill: 'currentColor', stroke: 'none' }
 
@@ -153,6 +155,20 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M12 4.5v11" />
       <path d="M7.5 11l4.5 4.5 4.5-4.5" />
       <path d="M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15" />
+    </>
+  ),
+  user: (
+    <>
+      <circle cx="12" cy="7.8" r="3.4" />
+      <path d="M5.5 19.6a6.5 6.5 0 0 1 13 0" />
+    </>
+  ),
+  group: (
+    <>
+      <circle cx="8.6" cy="8" r="3" />
+      <path d="M3.4 19.2a5.2 5.2 0 0 1 10.4 0" />
+      <circle cx="16.4" cy="9" r="2.4" />
+      <path d="M16 14.6a5 5 0 0 1 4.6 4.6" />
     </>
   ),
 }

@@ -131,6 +131,14 @@ const fnv = (s) => {
   return h >>> 0
 }
 
+/** 当前档案 id：数据都按它隔离存在本机（g.active 是 JSON 编码的字符串，要解析） */
+const activeProfileId = (page) =>
+  page.evaluate(() => {
+    const active = localStorage.getItem('zijian.v1.g.active')
+    if (active) return JSON.parse(active)
+    return JSON.parse(localStorage.getItem('zijian.v1.g.profiles') ?? '[]')[0]?.id
+  })
+
 // ---------- 浏览器 ----------
 
 function watch(page, label, problems) {
@@ -422,32 +430,33 @@ const requests = []
     check('导入的词表刷新后还在', (await cellPy(p2, jue2)) === 'jiào')
     await other.close()
 
-    // 1.1 之前的数据：纠正按位置存。升级之后不能丢
+    // 1.1 之前的数据：纠正按位置存在顶级键。升级到 1.2 要搬进默认档案，再迁成按句子记。
     const legacy = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'zh-CN', reducedMotion: 'reduce' })
     await legacy.addInitScript(fakeSpeech())
-    const p3 = await legacy.newPage()
-    watch(p3, '旧数据', problems)
-    await p3.goto(target)
     const key = String(fnv(CHUNXIAO))
-    await p3.evaluate(
+    // 在应用加载前把旧数据放好，模拟老用户第一次打开新版
+    await legacy.addInitScript(
       ({ text, key }) => {
         localStorage.setItem('zijian.v1.doc', JSON.stringify({ title: '春晓', byline: '唐 · 孟浩然 · 一年级', text, hint: '' }))
         localStorage.setItem('zijian.v1.overrides', JSON.stringify({ [key]: { 3: 'jiào' } }))
       },
       { text: CHUNXIAO, key },
     )
-    await p3.reload()
+    const p3 = await legacy.newPage()
+    watch(p3, '旧数据', problems)
+    await p3.goto(target)
     await p3.waitForSelector('.paper .cell')
     check('旧版本按位置存的纠正，升级后照样生效', (await cellPy(p3, await hanCell(p3, 3))) === 'jiào')
-    // 迁移在页面画出来之后才做：等它写进存储再读
+    // 数据搬进了默认档案：等迁移写进档案里的存储再读
     const readMigration = () =>
-      p3.evaluate(
-        (key) => ({
-          rules: JSON.parse(localStorage.getItem('zijian.v1.corrections') ?? '[]'),
-          old: JSON.parse(localStorage.getItem('zijian.v1.overrides') ?? '{}'),
-        }),
-        key,
-      )
+      p3.evaluate(() => {
+        const active = localStorage.getItem('zijian.v1.g.active')
+        const pid = (active && JSON.parse(active)) || JSON.parse(localStorage.getItem('zijian.v1.g.profiles') ?? '[]')[0]?.id
+        return {
+          rules: JSON.parse(localStorage.getItem(`zijian.v1.p.${pid}.corrections`) ?? '[]'),
+          old: JSON.parse(localStorage.getItem(`zijian.v1.p.${pid}.overrides`) ?? '{}'),
+        }
+      })
     const migrated = await until(async () => {
       const m = await readMigration()
       return m.rules.length ? m : false
@@ -525,7 +534,10 @@ const requests = []
     await page.waitForSelector('.paper .cell')
     await rightTab(page, '读速')
     check('刷新后读速记录还在', (await page.locator('.right .bar').count()) === 1)
-    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('zijian.v1.attempts')))
+    const saved = async () => {
+      const pid = await activeProfileId(page)
+      return page.evaluate((pid) => JSON.parse(localStorage.getItem(`zijian.v1.p.${pid}.attempts`)), pid)
+    }
     let list = await saved()
     check('记下了当时正文的显示方式', JSON.stringify(list[0].setup) === '{"pinyin":"all","chunk":true,"focus":false}' && list[0].reader === undefined)
     check('记录列表里写明显示方式', ((await page.locator('.right .attempt').first().textContent()) ?? '').includes('注音全部 · 词块开 · 专注行关'))
@@ -689,6 +701,94 @@ const requests = []
     check('Esc 关闭打印预览', (await page.locator('.print-root').count()) === 0)
   })
 
+  await step('档案：多档案与切换', async () => {
+    check('默认档案是「我 · 学生」', (await page.locator('.profile-chip-name').textContent()) === '我' && (await page.locator('.role-badge').textContent()) === '学生')
+
+    // 打开档案菜单 → 管理档案
+    await page.getByRole('button', { name: '档案' }).click()
+    check('档案菜单里能看见当前档案', (await page.locator('.profile-menu .item', { hasText: '我' }).count()) === 1)
+    await page.locator('.profile-menu .item', { hasText: '管理档案' }).click()
+
+    // 建一个老师档案、一个学生档案
+    const dlg = page.getByRole('dialog', { name: '管理档案' })
+    await dlg.getByPlaceholder('名字').fill('王老师')
+    await dlg.locator('select[aria-label="新档案角色"]').selectOption('teacher')
+    await dlg.getByRole('button', { name: '添加' }).click()
+    await dlg.getByPlaceholder('名字').fill('小明')
+    await dlg.locator('select[aria-label="新档案角色"]').selectOption('student')
+    await dlg.getByRole('button', { name: '添加' }).click()
+    check('档案列表现在有三个人', (await dlg.locator('.class-item').count()) === 3)
+
+    // 切到王老师
+    await dlg.getByRole('button', { name: '使用「王老师」' }).click()
+    await until(async () => (await page.locator('.profile-chip-name').textContent()) === '王老师', '切到王老师')
+    check('老师档案出现「班级」入口', (await page.getByRole('button', { name: '班级', exact: true }).count()) === 1)
+  })
+
+  let backupJson = ''
+
+  await step('班级：建班、加学生、看进度', async () => {
+    await page.getByRole('button', { name: '班级', exact: true }).click()
+    const dlg = page.getByRole('dialog', { name: '班级' })
+    check('还没有班级时给提示', await dlg.getByText('还没有班级').isVisible())
+
+    await dlg.getByPlaceholder('新班级名字').fill('一年级一班')
+    await dlg.getByRole('button', { name: '建班' }).click()
+    check('班级出现在列表里', await dlg.locator('.class-row', { hasText: '一年级一班' }).isVisible())
+    check('新班级显示 0 名学生', ((await dlg.locator('.class-row', { hasText: '一年级一班' }).textContent()) ?? '').includes('0 名学生'))
+
+    // 新建学生 小红，一步进班
+    await dlg.getByPlaceholder('新学生名字').fill('小红')
+    await dlg.getByRole('button', { name: '新建学生' }).click()
+    check('小红进了班级', await dlg.locator('.member-row', { hasText: '小红' }).isVisible())
+
+    // 把已有的学生 小明 也加进来
+    await dlg.locator('.chip', { hasText: '小明' }).click()
+    check('小明也进了班级', await dlg.locator('.member-row', { hasText: '小明' }).isVisible())
+
+    check('汇总里有两名学生', (await dlg.locator('.summary-row').count()) === 2)
+    check('新学生读速记录是 0 条', ((await dlg.locator('.summary-row', { hasText: '小红' }).textContent()) ?? '').includes('读速记录 0 条'))
+
+    // 导出 CSV，核对内容
+    const dl1 = page.waitForEvent('download')
+    await dlg.getByRole('button', { name: '导出班级报告 CSV' }).click()
+    const file1 = await dl1
+    check('CSV 文件名带班级名', file1.suggestedFilename().includes('一年级一班'))
+    const csv = readFileSync(await file1.path(), 'utf8').replace(/^\uFEFF/, '')
+    check('CSV 有表头和两名学生', csv.includes('姓名') && csv.includes('小红') && csv.includes('小明'), csv.split('\r\n')[0])
+
+    // 导出 JSON 备份，留给下一步导入
+    const dl2 = page.waitForEvent('download')
+    await dlg.getByRole('button', { name: '导出完整备份 JSON' }).click()
+    const file2 = await dl2
+    backupJson = readFileSync(await file2.path(), 'utf8')
+    check('JSON 备份以 .json 结尾', file2.suggestedFilename().endsWith('.json'))
+
+    await dlg.getByRole('button', { name: '完成' }).click()
+    check('关掉班级看板', (await page.getByRole('dialog', { name: '班级' }).count()) === 0)
+  })
+
+  await step('备份导入去重', async () => {
+    await page.getByRole('button', { name: '班级', exact: true }).click()
+    const dlg = page.getByRole('dialog', { name: '班级' })
+    await dlg.locator('input[type=file]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(backupJson) })
+    // 导入后刷新页面，等提示条出来
+    const t = await until(async () => {
+      const text = await toastText(page)
+      return text.includes('已导入') ? text : false
+    }, '导入提示')
+    check('导入同一份备份全部去重（+0）', t.includes('档案 +0') && t.includes('班级 +0') && t.includes('读速 +0'), t)
+  })
+
+  await step('以学生身份使用', async () => {
+    await page.getByRole('button', { name: '班级', exact: true }).click()
+    const dlg = page.getByRole('dialog', { name: '班级' })
+    await dlg.locator('.member-row', { hasText: '小明' }).getByRole('button', { name: '以学生身份使用' }).click()
+    await until(async () => (await page.locator('.profile-chip-name').textContent()) === '小明', '切到小明')
+    check('切成学生后看不到「班级」入口', (await page.getByRole('button', { name: '班级', exact: true }).count()) === 0)
+    check('页头标记为「学生」', (await page.locator('.role-badge').textContent()) === '学生')
+  })
+
   await step('离线与稳定', async () => {
     const remote = requests.filter((u) => !u.startsWith('file://'))
     check('全程只加载这一个文件，不联网', remote.length === 0, remote.slice(0, 3).join(' , ') || `${requests.length} 个请求`)
@@ -720,7 +820,8 @@ await step('读速计时：60 秒到了自动结束', async () => {
   await until(async () => (await page.locator('.fluency-banner').count()) === 0, '自动结束')
   // 界面先更新，记录随后才写进本机存储：等它写完再读
   const saved = await until(async () => {
-    const list = await page.evaluate(() => JSON.parse(localStorage.getItem('zijian.v1.attempts')))
+    const pid = await activeProfileId(page)
+    const list = await page.evaluate((pid) => JSON.parse(localStorage.getItem(`zijian.v1.p.${pid}.attempts`)), pid)
     return list.length === 1 ? list : false
   }, '记录写进本机存储')
   check('60 秒后自己停下', saved.length === 1 && saved[0].han === 60 && saved[0].seconds <= 60, `${saved[0].han} 字 / ${saved[0].seconds.toFixed(1)} 秒 / ${saved[0].cpm} 字每分`)
