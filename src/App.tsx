@@ -50,6 +50,7 @@ import {
 import { HelpDialog, ImportDialog } from './ui/Dialogs'
 import { CheckinPanel } from './ui/CheckinPanel'
 import { CorrectionsDialog } from './ui/CorrectionsDialog'
+import { GrowthPanel } from './ui/GrowthPanel'
 import { Icon } from './ui/icons'
 import { PrintView, type PrintMode } from './ui/PrintView'
 import { PracticePanel } from './ui/PracticePanel'
@@ -77,7 +78,7 @@ interface FluencyState {
 }
 
 type View = 'read' | 'side' | 'panel'
-type PanelTab = 'practice' | 'wordbook' | 'fluency' | 'checkin'
+type PanelTab = 'practice' | 'wordbook' | 'fluency' | 'growth' | 'checkin'
 type Dialog = 'import' | 'help' | 'corrections' | 'profiles' | 'classroom' | null
 
 interface WorkspaceProps {
@@ -93,6 +94,7 @@ const PANELS: { id: PanelTab; label: string }[] = [
   { id: 'practice', label: '练一练' },
   { id: 'wordbook', label: '生字本' },
   { id: 'fluency', label: '读速' },
+  { id: 'growth', label: '成长' },
   { id: 'checkin', label: '打卡' },
 ]
 
@@ -615,6 +617,9 @@ function Workspace({ profile, profiles, setProfiles, classes, setClasses, onSwit
                 onStop={stopFluency}
                 onExport={exportAttempts}
               />
+            )}
+            {tab === 'growth' && (
+              <GrowthPanel attempts={attempts} words={wordbook} practice={practiceLog} checkins={checkins} goal={goal} onToast={notify} />
             )}
             {tab === 'checkin' && <CheckinPanel goal={goal} checkins={checkins} onGoal={setGoal} />}
           </aside>

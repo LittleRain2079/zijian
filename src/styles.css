@@ -1076,7 +1076,7 @@ input[type='range'] {
 
 .tabs {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 4px;
   padding: 4px;
   border-radius: 12px;
@@ -1669,6 +1669,27 @@ input[type='range'] {
   outline-color: var(--ink);
 }
 
+/* ---- 成长统计 ---- */
+.trend-chart {
+  width: 100%;
+  height: auto;
+  margin-top: 4px;
+  background: var(--accent-soft);
+  border-radius: var(--radius-sm);
+}
+
+.trend-dot {
+  fill: var(--accent);
+}
+
+.week-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+}
+
 .field {
   width: 100%;
   padding: 10px 12px;
@@ -2080,14 +2101,16 @@ textarea.field {
     display: none;
   }
   .mobile-tabs {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    display: flex;
     gap: 4px;
     padding: 6px 10px;
+    overflow-x: auto;
     background: var(--surface);
     border-bottom: 1px solid var(--line);
   }
   .mobile-tabs button {
+    flex: 1 0 auto;
+    padding: 0 12px;
     height: 34px;
     border: 0;
     border-radius: var(--radius-sm);

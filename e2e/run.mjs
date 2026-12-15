@@ -591,6 +591,23 @@ const requests = []
     check('目标也存进本机', goal === 60)
   })
 
+  await step('成长统计与周报', async () => {
+    await rightTab(page, '成长')
+    check('趋势图画出两次读速的点', (await page.locator('.trend-chart circle').count()) === 2)
+    const text = ((await page.locator('.right').textContent()) ?? '').replace(/\s+/g, ' ')
+    check('周报里有本周读速次数', text.includes('读速 2 次'), text.match(/读速[^·]*·?[平均]?\s*\d*\s*字\/分/)?.[0] ?? text.slice(0, 100))
+    check('周报里有打卡天数', text.includes('打卡 1 / 7 天'))
+    check('生字本新收的字也记进周报', /新收 [1-9]\d* 个字/.test(text), text.match(/新收 \d+ 个字/)?.[0] ?? '')
+    await shot(page, '12c-成长周报')
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '导出周报' }).click()])
+    const csv = readFileSync(await download.path(), 'utf8').replace(/^﻿/, '')
+    check(
+      '周报能导出成 CSV，带着读速次数和打卡天数',
+      download.suggestedFilename() === '字间-周报.csv' && csv.split('\r\n')[0].includes('读速次数') && csv.split('\r\n')[1].includes(',2,') && csv.split('\r\n')[1].endsWith(',1,60'),
+      csv.split('\r\n').join(' | '),
+    )
+  })
+
   await step('读自己的文字', async () => {
     await page.getByRole('button', { name: '换一篇' }).click()
     const dlg = page.getByRole('dialog', { name: '换一篇文字' })
@@ -885,7 +902,7 @@ for (const phone of PHONES) {
     await page.waitForSelector('.paper .cell')
     check('按手机的宽度排版，没有被缩成桌面版', Math.abs((await page.evaluate(() => window.innerWidth)) - width) <= 1, `${await page.evaluate(() => window.innerWidth)}px`)
     const tabs = page.locator('.mobile-tabs button')
-    check('顶部有 6 个切换入口', (await tabs.count()) === 6, (await tabs.allTextContents()).join(' '))
+    check('顶部有 7 个切换入口', (await tabs.count()) === 7, (await tabs.allTextContents()).join(' '))
     const o1 = await overflow()
     check('阅读页没有横向滚动', o1.doc <= 0 && o1.cells === 0, `多出 ${o1.doc}px，${o1.cells} 个字出界`)
     const banner = await page.locator('.banner').evaluate((n) => {
