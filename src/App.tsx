@@ -7,6 +7,7 @@ import {
 } from './profiles'
 import { SAMPLES, type Sample } from './data/samples'
 import { analyze } from './engine/analyze'
+import { isCommon } from './engine/chars'
 import { addChars, dayKey } from './engine/checkin'
 import {
   correctionOf,
@@ -30,6 +31,7 @@ import {
   isAttempts,
   isCheckins,
   isClassGroups,
+  isMisses,
   isDocInfo,
   isOverrides,
   isPracticeLog,
@@ -53,7 +55,7 @@ import { CorrectionsDialog } from './ui/CorrectionsDialog'
 import { GrowthPanel } from './ui/GrowthPanel'
 import { Icon } from './ui/icons'
 import { PrintView, type PrintMode } from './ui/PrintView'
-import { PracticePanel } from './ui/PracticePanel'
+import { PracticePanel, type PracticeKind } from './ui/PracticePanel'
 import { Reader, type ReaderHandle } from './ui/Reader'
 import { SidePanel } from './ui/SidePanel'
 import { FluencyPanel, WordbookPanel } from './ui/StudyPanels'
@@ -120,6 +122,8 @@ function Workspace({ profile, profiles, setProfiles, classes, setClasses, onSwit
   // 每天读多少字的目标（0 = 还没设）和打卡记录
   const [goal, setGoal] = usePersistentState<number>(profileKey(pid, 'goal'), 0, (x): x is number => isNumber(x) && x >= 0)
   const [checkins, setCheckins] = usePersistentState(profileKey(pid, 'checkins'), {}, isCheckins)
+  // 错字本：读速记错、练习答错的字，字 → 错过几次
+  const [misses, setMisses] = usePersistentState(profileKey(pid, 'misses'), {}, isMisses)
 
   const base = useMemo(() => buildBase(docInfo.text), [docInfo.text])
   const textKey = String(hashString(docInfo.text))
@@ -228,6 +232,23 @@ function Workspace({ profile, profiles, setProfiles, classes, setClasses, onSwit
   const anchor = speakingRange ? speakingRange.start : settings.focus ? (focusCell ?? 0) : null
   const errorSet = useMemo(() => new Set(fluency?.errors ?? []), [fluency])
 
+  // 错字本：读速记错、练习答错的字收进来；重练答对一次就抵消一次
+  const bumpMisses = useCallback(
+    (chars: string[], delta: number) => {
+      setMisses((m) => {
+        const next = { ...m }
+        for (const ch of chars) {
+          if (!isCommon(ch)) continue
+          const n = (next[ch] ?? 0) + delta
+          if (n <= 0) delete next[ch]
+          else next[ch] = n
+        }
+        return next
+      })
+    },
+    [setMisses],
+  )
+
   // ---- 读速计时 ----
   const [now, setNow] = useState(0)
   const stopRef = useRef<() => void>(() => {})
@@ -236,7 +257,10 @@ function Workspace({ profile, profiles, setProfiles, classes, setClasses, onSwit
     if (!fluency) return
     const end = fluency.endCell ?? fluency.startCell
     const han = hanCount(doc, fluency.startCell, end + 1)
-    const errors = fluency.errors.filter((i) => i >= fluency.startCell && i <= end && doc.cells[i].han).length
+    const errorCells = fluency.errors.filter((i) => i >= fluency.startCell && i <= end && doc.cells[i].han)
+    const errors = errorCells.length
+    // 读错的字收进错字本，攒起来重练
+    bumpMisses(errorCells.map((i) => doc.cells[i].ch), 1)
     // 时间到的时刻可能比 60 秒多出零点几秒，按整 60 秒算
     const seconds = Math.min((Date.now() - fluency.startAt) / 1000, FLUENCY_SECONDS)
     const attempt = attemptOf(han, errors, seconds, docInfo.title, Date.now(), {
@@ -253,7 +277,7 @@ function Workspace({ profile, profiles, setProfiles, classes, setClasses, onSwit
     if (goal > 0 && before < goal && before + han >= goal) notify('今天的阅读目标完成了，打卡！')
     setTab('fluency')
     setView('panel')
-  }, [checkins, doc, docInfo.title, fluency, goal, setAttempts, setCheckins, notify])
+  }, [checkins, doc, docInfo.title, fluency, goal, setAttempts, setCheckins, notify, bumpMisses])
   stopRef.current = stopFluency
 
   const startFluency = () => {
@@ -409,10 +433,10 @@ function Workspace({ profile, profiles, setProfiles, classes, setClasses, onSwit
     notify(message)
   }
 
-  const recordAnswer = (kind: 'pick' | 'build', right: boolean) => {
+  const recordAnswer = (kind: PracticeKind, right: boolean) => {
     setPracticeLog((prev) => {
       const record = prev[textKey] ?? { pick: [0, 0], build: [0, 0] }
-      const score = record[kind]
+      const score = record[kind] ?? [0, 0]
       return { ...prev, [textKey]: { ...record, [kind]: [score[0] + (right ? 1 : 0), score[1] + 1] } }
     })
   }
@@ -587,9 +611,13 @@ function Workspace({ profile, profiles, setProfiles, classes, setClasses, onSwit
                 questions={questions}
                 record={practiceLog[textKey]}
                 canSpeak={canSpeak}
+                misses={misses}
                 onAnswer={recordAnswer}
                 onReshuffle={() => setSeed((s) => s + 1)}
                 onSpeak={(text) => reader?.speakOnce(text)}
+                onMiss={(chars) => bumpMisses(chars, 1)}
+                onMaster={(ch) => bumpMisses([ch], -1)}
+                onClearMisses={() => setMisses({})}
               />
             )}
             {tab === 'wordbook' && (

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { SAMPLES } from '../data/samples'
 import { exactHomophones, isCommon, lookAlike, nearHomophones } from './chars'
-import { confusables, makeQuestions } from './exercise'
+import { confusables, makeQuestions, makeReviewQuestions } from './exercise'
 import { buildDoc } from './text'
 
 const story = buildDoc(SAMPLES.find((s) => s.id === 'woniu')!.text)
@@ -50,6 +50,57 @@ describe('选字填空', () => {
     const q = makeQuestions(buildDoc('你好。'))
     expect(q.pick.every((x) => x.options.length === 4)).toBe(true)
     expect(q.build.length).toBeLessThanOrEqual(1)
+  })
+})
+
+describe('听音选字', () => {
+  it('和选字填空同构：四个选项含答案，注音与正文一致', () => {
+    const qs = makeQuestions(story).listen
+    expect(qs.length).toBeGreaterThan(0)
+    for (const q of qs) {
+      expect(q.options).toHaveLength(4)
+      expect(new Set(q.options).size).toBe(4)
+      expect(q.options).toContain(q.answer)
+      const text = story.cells.slice(q.wordStart, q.wordStart + q.word.length).map((c) => c.ch).join('')
+      expect(text).toBe(q.word)
+      expect(story.cells[q.wordStart + q.targetOffset].py).toBe(q.targetPy)
+    }
+  })
+
+  it('不与选字填空重复用词，且同一篇文本题目稳定', () => {
+    const a = makeQuestions(story)
+    for (const l of a.listen) expect(a.pick.some((p) => p.word === l.word)).toBe(false)
+    expect(makeQuestions(story).listen).toEqual(a.listen)
+  })
+})
+
+describe('错字重练', () => {
+  it('错得多的先练，看拼音选字，选项含答案', () => {
+    const qs = makeReviewQuestions({ 在: 3, 请: 1, 蜗: 2 })
+    expect(qs.length).toBe(3)
+    for (const q of qs) {
+      expect(q.options).toHaveLength(4)
+      expect(new Set(q.options).size).toBe(4)
+      expect(q.options).toContain(q.ch)
+      expect(q.py.length).toBeGreaterThan(0)
+      expect(q.times).toBeGreaterThan(0)
+    }
+  })
+
+  it('空错字本出题是空的；不在常用字表里的字不出题', () => {
+    expect(makeReviewQuestions({})).toEqual([])
+    expect(makeReviewQuestions({ 鱻: 5, 在: 1 }).map((q) => q.ch)).toEqual(['在'])
+  })
+
+  it('同一批错字、同一个种子，题目完全一样', () => {
+    const m = { 在: 3, 请: 1, 蜗: 2, 到: 1 }
+    expect(makeReviewQuestions(m, { seed: 7 })).toEqual(makeReviewQuestions(m, { seed: 7 }))
+  })
+
+  it('最多出题数可配，错字多时只取一部分', () => {
+    const m = Object.fromEntries('在请到位块高兴蚂蜗牛生日蛋糖草地石头发出收信远慢笑原来'.split('').map((c) => [c, 1]))
+    const qs = makeReviewQuestions(m, { count: 6 })
+    expect(qs.length).toBe(6)
   })
 })
 

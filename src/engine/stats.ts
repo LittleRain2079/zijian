@@ -8,7 +8,10 @@ import type { Attempt } from './fluency'
 export interface WeekInput {
   attempts: readonly Attempt[]
   words: readonly { at: number }[]
-  practice: Record<string, { pick: readonly [number, number]; build: readonly [number, number] }>
+  practice: Record<
+    string,
+    { pick: readonly [number, number]; build: readonly [number, number]; listen?: readonly [number, number]; review?: readonly [number, number] }
+  >
   checkins: CheckinMap
   /** 每天的目标字数，0 表示没设 */
   goal: number
@@ -48,8 +51,8 @@ export function weekOf(input: WeekInput, now: number): WeekStats {
   let practiceRight = 0
   let practiceTotal = 0
   for (const r of Object.values(input.practice)) {
-    practiceRight += r.pick[0] + r.build[0]
-    practiceTotal += r.pick[1] + r.build[1]
+    practiceRight += r.pick[0] + r.build[0] + (r.listen?.[0] ?? 0) + (r.review?.[0] ?? 0)
+    practiceTotal += r.pick[1] + r.build[1] + (r.listen?.[1] ?? 0) + (r.review?.[1] ?? 0)
   }
 
   let checkinDays = 0

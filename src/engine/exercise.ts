@@ -1,7 +1,7 @@
 import { LEVEL1, exactHomophones, isCommon, lookAlike, nearHomophones } from './chars'
 import { createRng, hashString, shuffle } from './random'
 import { lookup } from './segment'
-import type { Doc, Word } from './text'
+import { defaultReading, type Doc, type Word } from './text'
 
 // 练习生成：从刚读过的文本里挑出内容词，用同音字、形近字做干扰项。
 // 同一篇文本、同一个种子，生成的题目完全一样。
@@ -32,6 +32,18 @@ export interface BuildQuestion {
 export interface QuestionSet {
   pick: PickQuestion[]
   build: BuildQuestion[]
+  /** 听音选字：读出这个词，选出听到的那个字。结构和选字填空一样，只是不给出上下文 */
+  listen: PickQuestion[]
+}
+
+/** 错字重练的题：看拼音，从四个字里选出它 */
+export interface ReviewQuestion {
+  kind: 'review'
+  ch: string
+  py: string
+  /** 这个字已经错过几次（生成题目时的记录） */
+  times: number
+  options: string[]
 }
 
 /** 名词、动词、形容词等实词的词性首字母 */
@@ -92,12 +104,37 @@ function randomCommon(rng: () => number, exclude: ReadonlySet<string>): string {
   return '一'
 }
 
-export function makeQuestions(doc: Doc, opts: { pick?: number; build?: number; seed?: number } = {}): QuestionSet {
+type Scored = Candidate & Confusables & { offset: number; py: string; score: number; tie: number }
+
+/** 一个候选词变成一道选字题：答案 + 三个干扰字，打乱顺序 */
+function toPickQuestion(doc: Doc, s: Scored, rng: () => number): PickQuestion {
+  const answer = s.text[s.offset]
+  const exclude = new Set(s.text)
+  const distractors = shuffle(s.alike, rng).slice(0, 2)
+  for (const c of shuffle(s.same, rng)) if (distractors.length < 3) distractors.push(c)
+  for (const c of shuffle(s.near, rng)) if (distractors.length < 3) distractors.push(c)
+  while (distractors.length < 3) distractors.push(randomCommon(rng, new Set([...exclude, ...distractors])))
+  return {
+    kind: 'pick',
+    wordStart: s.word.start,
+    targetOffset: s.offset,
+    word: s.text,
+    wordPy: pyOf(doc, s.word),
+    targetPy: s.py,
+    answer,
+    options: shuffle([answer, ...distractors], rng),
+    sent: s.sent,
+  }
+}
+
+export function makeQuestions(doc: Doc, opts: { pick?: number; build?: number; listen?: number; seed?: number } = {}): QuestionSet {
   const wantPick = opts.pick ?? 6
   const wantBuild = opts.build ?? 4
+  const wantListen = opts.listen ?? 4
   const base = opts.seed ?? hashString(doc.text)
   const pickRng = createRng(base)
   const buildRng = createRng(base ^ 0x9e3779b9)
+  const listenRng = createRng(base ^ 0x51ed270b)
 
   // 给每个候选词打分：能找到的干扰字越多，越适合出题
   const scored = contentWords(doc, 2, 3, false).map((c) => {
@@ -125,26 +162,21 @@ export function makeQuestions(doc: Doc, opts: { pick?: number; build?: number; s
     for (const s of pool) {
       if (pick.length >= wantPick) break
       if (used.has(s.word.start) || usedSent.has(s.sent)) continue
-      const answer = s.text[s.offset]
-      const exclude = new Set(s.text)
-      const distractors = shuffle(s.alike, pickRng).slice(0, 2)
-      for (const c of shuffle(s.same, pickRng)) if (distractors.length < 3) distractors.push(c)
-      for (const c of shuffle(s.near, pickRng)) if (distractors.length < 3) distractors.push(c)
-      while (distractors.length < 3) distractors.push(randomCommon(pickRng, new Set([...exclude, ...distractors])))
-      pick.push({
-        kind: 'pick',
-        wordStart: s.word.start,
-        targetOffset: s.offset,
-        word: s.text,
-        wordPy: pyOf(doc, s.word),
-        targetPy: s.py,
-        answer,
-        options: shuffle([answer, ...distractors], pickRng),
-        sent: s.sent,
-      })
+      pick.push(toPickQuestion(doc, s, pickRng))
       used.add(s.word.start)
       usedSent.add(s.sent)
     }
+  }
+
+  // 听音选字：不给上下文，所以不限制句子；只避开选字填空已经用过的词。
+  // 用单独的集合记账：拼词只避开选字填空，不受听音题影响
+  const listen: PickQuestion[] = []
+  const listenUsed = new Set(used)
+  const listenPool = shuffle(unique.filter((s) => !listenUsed.has(s.word.start)), listenRng)
+  for (const s of listenPool) {
+    if (listen.length >= wantListen) break
+    listen.push(toPickQuestion(doc, s, listenRng))
+    listenUsed.add(s.word.start)
   }
 
   // 拼词：同一个词、同一句话只出一次
@@ -165,5 +197,30 @@ export function makeQuestions(doc: Doc, opts: { pick?: number; build?: number; s
     build.push({ kind: 'build', wordStart: c.word.start, word: c.text, wordPy: pyOf(doc, c.word), tiles: shuffle([...c.text, decoy], buildRng), sent: c.sent })
   }
 
-  return { pick, build }
+  return { pick, build, listen }
+}
+
+/**
+ * 错字重练：把「错字 → 错过几次」变成看拼音选字的题。
+ * 错得多的先练；同一批错字、同一个种子，题目完全一样。
+ */
+export function makeReviewQuestions(misses: Record<string, number>, opts: { count?: number; seed?: number } = {}): ReviewQuestion[] {
+  const want = opts.count ?? 6
+  const rng = createRng(opts.seed ?? 0x5eed)
+  // 错得多的排前面，次数一样时按字排序，保证稳定
+  const pool = Object.entries(misses)
+    .filter(([ch, n]) => n > 0 && isCommon(ch))
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh'))
+    .slice(0, want * 2)
+  return shuffle(pool, rng)
+    .slice(0, want)
+    .map(([ch, times]) => {
+      const py = defaultReading(ch)
+      const found = confusables(ch, py, new Set([ch]))
+      const distractors = shuffle(found.alike, rng).slice(0, 2)
+      for (const c of shuffle(found.same, rng)) if (distractors.length < 3) distractors.push(c)
+      for (const c of shuffle(found.near, rng)) if (distractors.length < 3) distractors.push(c)
+      while (distractors.length < 3) distractors.push(randomCommon(rng, new Set([ch, ...distractors])))
+      return { kind: 'review' as const, ch, py, times, options: shuffle([ch, ...distractors], rng) }
+    })
 }

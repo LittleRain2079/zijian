@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_PRINT, DEFAULT_SETTINGS, isAttempts, isCheckins, isPrintSettings, sanitizeSettings } from './state'
+import { DEFAULT_PRINT, DEFAULT_SETTINGS, isAttempts, isCheckins, isMisses, isPracticeLog, isPrintSettings, sanitizeSettings } from './state'
 
 // 存在本机的数据每次读出来都要先校验：格式不对的整份不用，退回默认值。
 
@@ -44,6 +44,25 @@ describe('每日打卡', () => {
     expect(isCheckins({ '2026-12-15': 120 })).toBe(true)
     for (const bad of [{ '12-15': 1 }, { '2026-12-15': -1 }, { '2026-12-15': '120' }, []]) {
       expect(isCheckins(bad)).toBe(false)
+    }
+  })
+})
+
+describe('练习记录', () => {
+  it('旧记录只有选字和拼词，新记录可以带听音和重练', () => {
+    expect(isPracticeLog({ a: { pick: [1, 2], build: [0, 0] } })).toBe(true)
+    expect(isPracticeLog({ a: { pick: [1, 2], build: [0, 0], listen: [3, 4], review: [1, 1] } })).toBe(true)
+    expect(isPracticeLog({ a: { pick: [1, 2], build: [0, 0], listen: [2] } })).toBe(false)
+    expect(isPracticeLog({ a: { pick: [1, 2], build: [0, 0], review: 'x' } })).toBe(false)
+  })
+})
+
+describe('错字本', () => {
+  it('键是单个字，值是正整数次数', () => {
+    expect(isMisses({})).toBe(true)
+    expect(isMisses({ 在: 2 })).toBe(true)
+    for (const bad of [{ 在: 0 }, { 在: 1.5 }, { 文字: 2 }, { 在: '2' }, []]) {
+      expect(isMisses(bad)).toBe(false)
     }
   })
 })

@@ -468,6 +468,7 @@ const requests = []
   await step('练一练', async () => {
     await openTitle(page, '小蜗牛的信')
     await rightTab(page, '练一练')
+    check('练一练有四种玩法', (await page.locator('.right .qtabs button').count()) === 4, (await page.locator('.right .qtabs button').allTextContents()).join(' '))
     check('生成 4 个选项的选字题', (await page.locator('.right .option').count()) === 4)
     check('每个选项都注了音', (await page.locator('.right .option small').allTextContents()).every((t) => /^[a-züāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]+$/.test(t)), (await page.locator('.right .option small').allTextContents()).join(' '))
     check('题数进度', ((await page.locator('.right .q-progress').textContent()) ?? '').includes('第 1 / 6 题'))
@@ -500,6 +501,15 @@ const requests = []
       }
     }
     check('按正确顺序点字块能拼对', solved)
+    // 听音选字：不给注音提示，听完从四个字里选
+    await page.locator('.right').getByRole('tab', { name: '听音选字' }).click()
+    await page.getByRole('button', { name: '再听一遍' }).waitFor()
+    check('听音题只有字没有注音提示', (await page.locator('.right .option').count()) === 4 && (await page.locator('.right .option small').count()) === 0)
+    await page.locator('.right .option').first().click()
+    check('听完选了以后给出对错和这个词', await page.locator('.right .q-feedback.ok, .right .q-feedback.miss').first().waitFor().then(() => true))
+    const pid = await activeProfileId(page)
+    const practiceLog = await page.evaluate((pid) => JSON.parse(localStorage.getItem(`zijian.v1.p.${pid}.practice`) ?? '{}'), pid)
+    check('听音成绩记进了练习记录', Object.values(practiceLog).some((r) => Array.isArray(r.listen) && r.listen[1] >= 1), JSON.stringify(practiceLog).slice(0, 80))
     await page.reload()
     await page.waitForSelector('.paper .cell')
     await rightTab(page, '练一练')
@@ -572,6 +582,19 @@ const requests = []
         lines[2].endsWith(',100%,注音全部,关,关'),
       lines.slice(1, 3).join(' | '),
     )
+  })
+
+  await step('错字重练', async () => {
+    await rightTab(page, '练一练')
+    await page.locator('.right').getByRole('tab', { name: '错字重练' }).click()
+    const prompt = ((await page.locator('.right .q-review-py').textContent()) ?? '').replace(/\s+/g, ' ')
+    check('错过的字出成了看拼音选字题', (await page.locator('.right .option').count()) === 4 && /错过 \d+ 次/.test(prompt), prompt)
+    const pid = await activeProfileId(page)
+    const misses = await page.evaluate((pid) => JSON.parse(localStorage.getItem(`zijian.v1.p.${pid}.misses`) ?? '{}'), pid)
+    check('读速记错的字收进了错字本', Object.keys(misses).length >= 1, JSON.stringify(misses))
+    await page.locator('.right .option').first().click()
+    check('答完给出对错反馈', await page.locator('.right .q-feedback.ok, .right .q-feedback.miss').first().waitFor().then(() => true))
+    await shot(page, '12a-错字重练')
   })
 
   await step('每日打卡', async () => {

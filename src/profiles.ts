@@ -89,8 +89,8 @@ export function summarizeStudent(profile: Profile, data: StudentData): StudentSu
   let right = 0
   let total = 0
   for (const r of Object.values(data.practice)) {
-    right += r.pick[0] + r.build[0]
-    total += r.pick[1] + r.build[1]
+    right += r.pick[0] + r.build[0] + (r.listen?.[0] ?? 0) + (r.review?.[0] ?? 0)
+    total += r.pick[1] + r.build[1] + (r.listen?.[1] ?? 0) + (r.review?.[1] ?? 0)
   }
   return {
     id: profile.id,

@@ -72,6 +72,9 @@ export type Score = [number, number]
 export interface PracticeRecord {
   pick: Score
   build: Score
+  /** 1.2 起新增：听音选字、错字重练的成绩；旧记录没有这两项 */
+  listen?: Score
+  review?: Score
 }
 
 /** 档案角色：老师管班级、看进度；学生是读者；家长可以陪读。 */
@@ -183,7 +186,23 @@ export function isOverrides(x: unknown): x is OverrideMap {
 export function isPracticeLog(x: unknown): x is Record<string, PracticeRecord> {
   return (
     isRecord(x) &&
-    Object.values(x).every((r) => isRecord(r) && isScore(r.pick) && isScore(r.build))
+    Object.values(x).every(
+      (r) =>
+        isRecord(r) &&
+        isScore(r.pick) &&
+        isScore(r.build) &&
+        (r.listen === undefined || isScore(r.listen)) &&
+        (r.review === undefined || isScore(r.review)),
+    )
+  )
+}
+
+/** 错字本：单个常用字 → 错过几次 */
+export function isMisses(x: unknown): x is Record<string, number> {
+  return (
+    isRecord(x) &&
+    !Array.isArray(x) &&
+    Object.entries(x).every(([k, v]) => [...k].length === 1 && isNumber(v) && Number.isInteger(v) && v > 0)
   )
 }
 

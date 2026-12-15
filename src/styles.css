@@ -1099,6 +1099,49 @@ input[type='range'] {
 
 /* ---------- 练习 ---------- */
 
+/* 练一练里面的玩法切换：样子和 .tabs 一样，固定四栏 */
+.qtabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #ebe6db;
+}
+
+.qtabs button {
+  height: 34px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-2);
+  font-weight: 500;
+  font-size: 13px;
+}
+
+.qtabs button[aria-selected='true'] {
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(29, 35, 43, 0.12);
+}
+
+.q-listen {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
+.q-review-py {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.q-review-py em {
+  font-size: 22px;
+  font-style: normal;
+  color: var(--accent);
+}
+
 .q-card {
   padding: 16px;
   border: 1px solid var(--line);
