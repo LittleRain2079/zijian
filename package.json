@@ -1,7 +1,7 @@
 {
   "name": "zijian",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "字间 ZiJian — 离线无障碍易读工作台：注音、词块、专注行、朗读跟读、生字本与可打印练习",
   "type": "module",
   "scripts": {
