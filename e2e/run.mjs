@@ -940,7 +940,7 @@ for (const phone of PHONES) {
     check('手指点一个字弹出气泡，气泡不出屏', pop.x >= 0 && pop.x + pop.width <= width, `左边 ${Math.round(pop.x)}，宽 ${Math.round(pop.width)}`)
     await shotPhone('1-手机-点字气泡')
     await page.keyboard.press('Escape')
-    for (const [label, n] of [['文本库', '2'], ['练一练', '3'], ['生字本', '4'], ['读速', '5']]) {
+    for (const [label, n] of [['文本库', '2'], ['练一练', '3'], ['生字本', '4'], ['读速', '5'], ['成长', '6'], ['打卡', '7']]) {
       await page.locator('.mobile-tabs button', { hasText: label }).tap()
       await page.waitForTimeout(60)
       const visible = label === '文本库' ? await page.locator('.side .lib-item').first().isVisible() : await page.locator('.right .card').first().isVisible()
@@ -948,6 +948,25 @@ for (const phone of PHONES) {
       check(`「${label}」页`, visible && o.doc <= 0 && o.cells === 0, `多出 ${o.doc}px`)
       await shotPhone(`${n}-手机-${label === '文本库' ? '文本库' : label}`)
     }
+    // 新面板的小屏细节
+    await page.locator('.mobile-tabs button', { hasText: '练一练' }).tap()
+    const qtabsOk = await page.locator('.right .qtabs').evaluate((n) => {
+      const btns = [...n.querySelectorAll('button')]
+      return n.scrollWidth <= n.clientWidth + 1 && new Set(btns.map((b) => b.offsetTop)).size === 1
+    })
+    check('练一练的四种玩法在手机上一行放下、不挤出', qtabsOk)
+    await page.locator('.mobile-tabs button', { hasText: '打卡' }).tap()
+    await page.getByLabel('每天阅读目标字数').fill('50')
+    const calOk = await page.locator('.calendar').evaluate((n) => {
+      const r = n.getBoundingClientRect()
+      const cells = [...n.querySelectorAll('.cal-cell')].every((c) => {
+        const cr = c.getBoundingClientRect()
+        return cr.left >= 0 && cr.right <= window.innerWidth + 1 && cr.width >= 28
+      })
+      return r.width <= window.innerWidth && cells
+    })
+    check('打卡日历在手机上不挤、格子够点', calOk)
+    await shotPhone('8-手机-打卡日历')
     await page.locator('.mobile-tabs button', { hasText: '文本库' }).tap()
     await page.locator('.side .lib-item', { hasText: '静夜思' }).tap()
     await until(async () => (await title(page)) === '静夜思', '打开《静夜思》')
